@@ -1,0 +1,241 @@
+{% extends 'base.html' %}
+
+{% block title %}Security & Custody Dashboard{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <h3 class="fw-bold mb-1"><i class="bi bi-shield-shaded text-danger"></i> Security & Custody Management</h3>
+                <p class="text-muted mb-0">Supervise item claims, verify ownership challenges, execute handovers, and manage ageing disposal.</p>
+            </div>
+            <span class="badge bg-danger-subtle text-danger border border-danger px-3 py-2 fs-6">
+                Security Officer Portal
+            </span>
+        </div>
+    </div>
+</div>
+
+<!-- Tabs for Security Dashboard -->
+<ul class="nav nav-pills mb-4" id="securityTabs" role="tablist">
+    <li class="nav-item">
+        <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-claims">
+            <i class="bi bi-person-check-fill me-1"></i> Pending Claims & Verification ({{ pending_claims|length }})
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-custody">
+            <i class="bi bi-safe2-fill me-1"></i> Active Custody Inventory ({{ custody_items|length }})
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link text-warning fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-disposal">
+            <i class="bi bi-clock-history me-1"></i> Disposal & Ageing Queue ({{ aged_items|length }})
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-audit">
+            <i class="bi bi-journal-text me-1"></i> Audit Trail
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="securityTabsContent">
+    <!-- Tab 1: Claims & Verification -->
+    <div class="tab-pane fade show active" id="tab-claims">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Claim ID</th>
+                                <th>Item</th>
+                                <th>Claimant</th>
+                                <th>Challenge & Response</th>
+                                <th>Auto-Check</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for claim in pending_claims %}
+                                <tr>
+                                    <td>#{{ claim.id }}</td>
+                                    <td>
+                                        <strong>{{ claim.item.title }}</strong><br>
+                                        <small class="text-muted">{{ claim.item.location }}</small>
+                                    </td>
+                                    <td>
+                                        <strong>{{ claim.claimant_name }}</strong><br>
+                                        <small class="text-muted">{{ claim.claimant_contact }}</small>
+                                    </td>
+                                    <td>
+                                        <div class="small">
+                                            <span class="text-secondary fw-semibold">Q:</span> {{ claim.verification.question }}<br>
+                                            <span class="text-primary fw-bold">Ans:</span> {{ claim.verification.claimant_response }}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        {% if claim.verification.is_passed %}
+                                            <span class="badge bg-success"><i class="bi bi-check-circle"></i> Auto-Matched</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">Review Needed</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-info">{{ claim.get_status_display }}</span>
+                                    </td>
+                                    <td class="text-end">
+                                        {% if claim.status == 'PENDING_VERIFICATION' %}
+                                            <a href="{% url 'evaluate_claim' claim.id 'approve' %}" class="btn btn-sm btn-success me-1">
+                                                <i class="bi bi-check-lg"></i> Approve
+                                            </a>
+                                            <a href="{% url 'evaluate_claim' claim.id 'reject' %}" class="btn btn-sm btn-outline-danger">
+                                                <i class="bi bi-x-lg"></i> Reject
+                                            </a>
+                                        {% elif claim.status == 'VERIFIED' %}
+                                            <a href="{% url 'execute_handover' claim.id %}" class="btn btn-sm btn-warning fw-bold">
+                                                <i class="bi bi-shield-check"></i> Supervised Handover
+                                            </a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="7" class="text-center py-4 text-muted">No pending claims right now.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab 2: Custody Inventory -->
+    <div class="tab-pane fade" id="tab-custody">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Item ID</th>
+                                <th>Item Title</th>
+                                <th>Category</th>
+                                <th>Campus Location</th>
+                                <th>Found Date</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in custody_items %}
+                                <tr>
+                                    <td>#{{ item.id }}</td>
+                                    <td><strong>{{ item.title }}</strong></td>
+                                    <td>{{ item.category.name }}</td>
+                                    <td>{{ item.location }}</td>
+                                    <td>{{ item.event_date }}</td>
+                                    <td><span class="badge bg-secondary">{{ item.get_status_display }}</span></td>
+                                    <td class="text-end">
+                                        <a href="{% url 'item_detail' item.id %}" class="btn btn-sm btn-outline-dark">View</a>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="7" class="text-center py-4 text-muted">No items currently in custody.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab 3: Disposal & Ageing Queue -->
+    <div class="tab-pane fade" id="tab-disposal">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-warning-subtle py-3">
+                <h5 class="fw-bold mb-0 text-dark">
+                    <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i> Aged Unclaimed Items
+                </h5>
+                <p class="small text-muted mb-0">Items found and unclaimed for longer than their category retention period (e.g. 30 days) ready for disposal or donation.</p>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Item ID</th>
+                                <th>Title</th>
+                                <th>Category</th>
+                                <th>Reported Date</th>
+                                <th>Retention Limit</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in aged_items %}
+                                <tr>
+                                    <td>#{{ item.id }}</td>
+                                    <td><strong>{{ item.title }}</strong></td>
+                                    <td>{{ item.category.name }}</td>
+                                    <td>{{ item.event_date }}</td>
+                                    <td>{{ item.category.retention_days }} days</td>
+                                    <td class="text-end">
+                                        <a href="{% url 'dispose_item' item.id %}" class="btn btn-sm btn-danger">
+                                            <i class="bi bi-recycle"></i> Dispose / Donate
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="6" class="text-center py-4 text-muted">No aged unclaimed items in the disposal queue.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab 4: Audit Trail -->
+    <div class="tab-pane fade" id="tab-audit">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Action</th>
+                                <th>Officer / User</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for audit in recent_audits %}
+                                <tr>
+                                    <td><small class="text-muted">{{ audit.timestamp|date:"Y-m-d H:i" }}</small></td>
+                                    <td><strong>{{ audit.action }}</strong></td>
+                                    <td>{{ audit.performed_by.username|default:"System" }}</td>
+                                    <td><small>{{ audit.details }}</small></td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="4" class="text-center py-3 text-muted">No audit entries logged yet.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

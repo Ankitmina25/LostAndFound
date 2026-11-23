@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+
+{% block title %}Supervised Handover{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <a href="{% url 'security_dashboard' %}" class="btn btn-outline-secondary btn-sm mb-3">
+            <i class="bi bi-arrow-left"></i> Back to Security Dashboard
+        </a>
+
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-dark text-white py-3">
+                <h4 class="fw-bold mb-0"><i class="bi bi-shield-check text-warning"></i> Supervised Handover Protocol</h4>
+                <p class="small text-white-50 mb-0">Record custody transfer, OTP/Signature, and proof photo</p>
+            </div>
+
+            <div class="card-body p-4">
+                <div class="bg-light border rounded p-3 mb-4">
+                    <h6 class="fw-bold text-dark mb-1">Handover Summary:</h6>
+                    <ul class="list-unstyled mb-0 small">
+                        <li><strong>Item:</strong> {{ item.title }} (Item #{{ item.id }})</li>
+                        <li><strong>Recipient / Owner:</strong> {{ claim.claimant_name }} ({{ claim.claimant_contact }})</li>
+                        <li><strong>Verification Status:</strong> <span class="badge bg-success">Ownership Challenge Passed</span></li>
+                    </ul>
+                </div>
+
+                <form method="POST" enctype="multipart/form-data">
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Verification Token / OTP <span class="text-danger">*</span></label>
+                        {{ form.otp_or_signature }}
+                        <div class="form-text">OTP presented by claimant or security verification code.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Proof of Handover Photo (Optional)</label>
+                        {{ form.proof_photo }}
+                        <div class="form-text">Photo of item being received by student/staff.</div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">Officer Remarks</label>
+                        {{ form.remarks }}
+                        <div class="form-text">e.g. Student ID checked, verified physical description.</div>
+                    </div>
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-warning btn-lg fw-bold shadow">
+                            <i class="bi bi-check2-circle"></i> Confirm Supervised Handover
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+
+{% block title %}Report Lost or Found Item{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-dark text-white py-3">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-pencil-square text-warning"></i> Report Item</h4>
+                        <p class="small text-white-50 mb-0">Mobile-first reporting form (completable under 60 seconds)</p>
+                    </div>
+                    <span class="badge bg-warning text-dark px-3 py-2 fw-bold">Step 1 of 1</span>
+                </div>
+            </div>
+
+            <div class="card-body p-4">
+                <form method="POST" enctype="multipart/form-data" id="reportForm">
+                    {% csrf_token %}
+
+                    <!-- Item Type: Lost vs Found -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Are you reporting a Lost or Found item?</label>
+                        {{ form.item_type }}
+                    </div>
+
+                    <!-- Title & Category -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-7">
+                            <label class="form-label fw-bold">Item Title <span class="text-danger">*</span></label>
+                            {{ form.title }}
+                            <div class="form-text">e.g. "Silver Dell Inspiron Laptop", "Black Leather Wallet"</div>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-bold">Category <span class="text-danger">*</span></label>
+                            {{ form.category }}
+                        </div>
+                    </div>
+
+                    <!-- Campus Location & Date -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-7">
+                            <label class="form-label fw-bold">Campus Location <span class="text-danger">*</span></label>
+                            {{ form.location }}
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-bold">Date Lost/Found <span class="text-danger">*</span></label>
+                            {{ form.event_date }}
+                        </div>
+                    </div>
+
+                    <!-- Public Description -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Public Description</label>
+                        {{ form.description }}
+                        <div class="form-text text-danger">
+                            <i class="bi bi-shield-exclamation"></i> DO NOT write hidden markings, serial numbers or passwords here. Those belong in the private verification box below.
+                        </div>
+                    </div>
+
+                    <!-- Photo Upload with auto EXIF stripping -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Photo Upload (Optional)</label>
+                        {{ form.photo }}
+                        <div class="form-text text-muted">
+                            <i class="bi bi-camera"></i> Photos are automatically stripped of GPS EXIF metadata before saving to preserve student privacy.
+                        </div>
+                    </div>
+
+                    <!-- PRIVATE IDENTIFYING DETAILS SECTION (Special feature for FOUND items) -->
+                    <div id="privateDetailsSection" class="p-3 mb-3 rounded border border-warning bg-warning-subtle">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="bi bi-lock-fill text-warning fs-5"></i>
+                            <div>
+                                <h6 class="fw-bold mb-0 text-dark">Private Ownership Verification Setup</h6>
+                                <p class="small text-muted mb-0">These details will NEVER be visible to the public. Claimants must answer this question to prove ownership!</p>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold text-dark">{{ form.secret_detail.label }}</label>
+                            {{ form.secret_detail }}
+                            <div class="form-text small">{{ form.secret_detail.help_text }}</div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold text-dark">{{ form.verification_question.label }}</label>
+                            {{ form.verification_question }}
+                            <div class="form-text small">{{ form.verification_question.help_text }}</div>
+                        </div>
+
+                        <div class="mb-0">
+                            <label class="form-label small fw-bold text-dark">{{ form.expected_answer.label }}</label>
+                            {{ form.expected_answer }}
+                            <div class="form-text small">{{ form.expected_answer.help_text }}</div>
+                        </div>
+                    </div>
+
+                    <!-- Reporter Contact Info -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Your Name <span class="text-danger">*</span></label>
+                            {{ form.reporter_name }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Contact Phone or Campus Email <span class="text-danger">*</span></label>
+                            {{ form.reporter_contact }}
+                        </div>
+                    </div>
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-warning btn-lg fw-bold shadow">
+                            <i class="bi bi-cloud-arrow-up-fill"></i> Submit Report Now
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const itemTypeSelect = document.getElementById("id_item_type");
+        const privateSection = document.getElementById("privateDetailsSection");
+
+        function togglePrivateSection() {
+            if (itemTypeSelect.value === 'FOUND') {
+                privateSection.style.display = 'block';
+            } else {
+                privateSection.style.display = 'none';
+            }
+        }
+
+        itemTypeSelect.addEventListener('change', togglePrivateSection);
+        togglePrivateSection(); // Initial check
+    });
+</script>
+{% endblock %}

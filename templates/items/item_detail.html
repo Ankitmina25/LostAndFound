@@ -1,0 +1,123 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ item.title }} - Item Details{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <a href="{% url 'board' %}" class="btn btn-outline-secondary btn-sm mb-3">
+            <i class="bi bi-arrow-left"></i> Back to Notice Board
+        </a>
+
+        <div class="card shadow-sm border-0 mb-4 overflow-hidden">
+            <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="badge {% if item.item_type == 'LOST' %}badge-lost{% else %}badge-found{% endif %} me-2">
+                        {{ item.get_item_type_display }}
+                    </span>
+                    <span class="badge bg-secondary">{{ item.category.name }}</span>
+                </div>
+                <span class="badge bg-info-subtle text-info-emphasis border border-info">Status: {{ item.get_status_display }}</span>
+            </div>
+
+            <div class="card-body p-4">
+                <div class="row">
+                    <!-- Photo column -->
+                    <div class="col-md-5 mb-3 mb-md-0 text-center">
+                        {% if item.photo %}
+                            <img src="{{ item.photo.url }}" class="img-fluid rounded border shadow-sm" alt="{{ item.title }}" style="max-height: 350px; object-fit: contain;">
+                            <p class="text-muted small mt-2"><i class="bi bi-shield-check text-success"></i> Privacy Safe: EXIF metadata stripped.</p>
+                        {% else %}
+                            <div class="bg-light rounded p-5 text-muted border">
+                                <i class="bi bi-image" style="font-size: 3rem;"></i>
+                                <p class="small mt-2 mb-0">No Photo Uploaded</p>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Details column -->
+                    <div class="col-md-7">
+                        <h3 class="fw-bold text-navy">{{ item.title }}</h3>
+                        <p class="text-secondary">{{ item.description }}</p>
+
+                        <div class="list-group list-group-flush border-top border-bottom my-3">
+                            <div class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted"><i class="bi bi-geo-alt text-danger me-1"></i> Campus Location:</span>
+                                <span class="fw-semibold">{{ item.location|default:"Unspecified" }}</span>
+                            </div>
+                            <div class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted"><i class="bi bi-calendar-event me-1"></i> Date Reported:</span>
+                                <span class="fw-semibold">{{ item.event_date }}</span>
+                            </div>
+                            <div class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted"><i class="bi bi-person me-1"></i> Reporter:</span>
+                                <span>{{ item.reporter_name }}</span>
+                            </div>
+                        </div>
+
+                        <!-- Private detail verification challenge notice for Found items -->
+                        {% if item.item_type == 'FOUND' %}
+                            <div class="alert alert-warning border-warning shadow-sm">
+                                <h6 class="fw-bold mb-1"><i class="bi bi-lock-fill"></i> Ownership Verification Challenge</h6>
+                                <p class="small mb-2">
+                                    To claim this item, you must answer the secret verification question set by the finder. 
+                                    Campus Security will review your answer before scheduling handover.
+                                </p>
+                                {% if verification_question %}
+                                    <div class="bg-white p-2 rounded border small">
+                                        <strong>Challenge Question:</strong> {{ verification_question }}
+                                    </div>
+                                {% endif %}
+                            </div>
+
+                            {% if can_claim %}
+                                <a href="{% url 'claim_item' item.id %}" class="btn btn-success btn-lg w-100 fw-bold shadow-sm">
+                                    <i class="bi bi-hand-index-thumb"></i> Claim This Item
+                                </a>
+                            {% else %}
+                                <div class="alert alert-secondary text-center small mb-0">
+                                    This item is currently under verification or has been resolved.
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Automated Matches (Visible to reporter or staff) -->
+        {% if matches %}
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white py-3">
+                    <h5 class="fw-bold mb-0 text-primary">
+                        <i class="bi bi-stars"></i> Automated Match Suggestions ({{ matches|length }})
+                    </h5>
+                    <p class="small text-muted mb-0">Our matching engine detected similar items based on category, location, and date.</p>
+                </div>
+                <div class="card-body p-3">
+                    <div class="row g-3">
+                        {% for match in matches %}
+                            {% with match_item=match.found_item|default:match.lost_item %}
+                                <div class="col-md-6">
+                                    <div class="p-3 border rounded bg-light d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <span class="badge bg-success mb-1">{{ match.score }}% Match</span>
+                                            <h6 class="fw-bold mb-1">{{ match_item.title }}</h6>
+                                            <p class="small text-muted mb-1">{{ match.reason }}</p>
+                                            <span class="small text-secondary"><i class="bi bi-geo-alt"></i> {{ match_item.location }}</span>
+                                        </div>
+                                        <div>
+                                            <a href="{% url 'item_detail' match_item.id %}" class="btn btn-sm btn-outline-primary">View</a>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endwith %}
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+    </div>
+</div>
+{% endblock %}
