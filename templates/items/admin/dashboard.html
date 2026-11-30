@@ -1,0 +1,194 @@
+{% extends 'base.html' %}
+
+{% block title %}Admin Dashboard - LPU UMS{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h3 class="fw-bold text-dark"><i class="bi bi-gear-fill text-warning me-2"></i> Admin Dashboard</h3>
+        <p class="text-muted small">Manage categories, campus locations, items, and system configuration.</p>
+    </div>
+</div>
+
+<!-- Stat Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm text-center p-3" style="border-left: 4px solid #f26522 !important;">
+            <h2 class="fw-bold mb-0" style="color: #f26522;">{{ total_items }}</h2>
+            <small class="text-muted fw-semibold">Total Items</small>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm text-center p-3" style="border-left: 4px solid #0284c7 !important;">
+            <h2 class="fw-bold mb-0 text-primary">{{ total_categories }}</h2>
+            <small class="text-muted fw-semibold">Categories</small>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm text-center p-3" style="border-left: 4px solid #16a34a !important;">
+            <h2 class="fw-bold mb-0 text-success">{{ total_locations }}</h2>
+            <small class="text-muted fw-semibold">Locations</small>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm text-center p-3" style="border-left: 4px solid #dc2626 !important;">
+            <h2 class="fw-bold mb-0 text-danger">{{ pending_claims }}</h2>
+            <small class="text-muted fw-semibold">Pending Claims</small>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm text-center p-3" style="border-left: 4px solid #7c3aed !important;">
+            <h2 class="fw-bold mb-0" style="color: #7c3aed;">{{ total_claims }}</h2>
+            <small class="text-muted fw-semibold">Total Claims</small>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card border-0 shadow-sm text-center p-3" style="border-left: 4px solid #64748b !important;">
+            <h2 class="fw-bold mb-0 text-secondary">{{ total_users }}</h2>
+            <small class="text-muted fw-semibold">Users</small>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0 h-100 lpu-card">
+            <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-tags-fill me-2"></i> Categories</span>
+                <a href="{% url 'admin_category_create' %}" class="btn btn-sm btn-lpu-orange">+ Add New</a>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small">Manage item categories like Electronics, Bags, Wallets. Set retention periods for unclaimed items.</p>
+                <a href="{% url 'admin_category_list' %}" class="btn btn-outline-dark btn-sm w-100 fw-semibold">
+                    <i class="bi bi-list-ul me-1"></i> View All Categories ({{ total_categories }})
+                </a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0 h-100 lpu-card">
+            <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-geo-alt-fill me-2"></i> Campus Locations</span>
+                <a href="{% url 'admin_location_create' %}" class="btn btn-sm btn-lpu-orange">+ Add New</a>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small">Configure LPU campus blocks, hostels, sports areas, and commercial zones.</p>
+                <a href="{% url 'admin_location_list' %}" class="btn btn-outline-dark btn-sm w-100 fw-semibold">
+                    <i class="bi bi-list-ul me-1"></i> View All Locations ({{ total_locations }})
+                </a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0 h-100 lpu-card">
+            <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-box-seam-fill me-2"></i> All Items</span>
+                <a href="{% url 'report_item' %}" class="btn btn-sm btn-lpu-orange">+ Report New</a>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small">View, edit, or delete any lost/found item. Change status, update photos, manage records.</p>
+                <a href="{% url 'admin_item_list' %}" class="btn btn-outline-dark btn-sm w-100 fw-semibold">
+                    <i class="bi bi-list-ul me-1"></i> View All Items ({{ total_items }})
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recently Reported Items -->
+<div class="card shadow-sm border-0 lpu-card mb-4">
+    <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-clock-history me-2"></i> Recently Reported Items</span>
+        <a href="{% url 'admin_item_list' %}" class="btn btn-sm btn-outline-dark">View All Items ({{ total_items }}) →</a>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 50px;">ID</th>
+                        <th style="width: 60px;">Photo</th>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Category</th>
+                        <th>Location</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in recent_items %}
+                    <tr>
+                        <td><strong>#{{ item.id }}</strong></td>
+                        <td>
+                            {% if item.photo %}
+                                <img src="{{ item.photo.url }}" alt="" style="width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1px solid #fed7aa;">
+                            {% else %}
+                                <div style="width: 44px; height: 44px; border-radius: 6px; background: #f1f5f9; display: flex; align-items: center; justify-content: center;">
+                                    <i class="bi bi-image text-muted"></i>
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <strong>{{ item.title }}</strong><br>
+                            <small class="text-muted">{{ item.reporter_name }}</small>
+                        </td>
+                        <td>
+                            <span class="badge {% if item.item_type == 'LOST' %}badge-lost{% else %}badge-found{% endif %}">
+                                {{ item.item_type }}
+                            </span>
+                        </td>
+                        <td><small>{{ item.category.name }}</small></td>
+                        <td><small class="text-muted">{{ item.location.name|default:"-" }}</small></td>
+                        <td><small>{{ item.event_date }}</small></td>
+                        <td><span class="badge bg-secondary">{{ item.get_status_display }}</span></td>
+                        <td class="text-end">
+                            <a href="{% url 'admin_item_edit' item.id %}" class="btn btn-sm btn-outline-primary me-1" title="Edit">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <a href="{% url 'item_detail' item.id %}" class="btn btn-sm btn-outline-dark" title="View Public Page">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-3">No items reported yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Audit Log -->
+<div class="card shadow-sm border-0 lpu-card">
+    <div class="lpu-card-header-orange">
+        <i class="bi bi-journal-text me-2"></i> Recent System Audit Log
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0">
+                <thead class="table-light">
+                    <tr><th>Time</th><th>Action</th><th>User</th><th>Details</th></tr>
+                </thead>
+                <tbody>
+                    {% for audit in recent_audits %}
+                    <tr>
+                        <td><small class="text-muted">{{ audit.timestamp|date:"M d, H:i" }}</small></td>
+                        <td><strong>{{ audit.action }}</strong></td>
+                        <td>{{ audit.performed_by.username|default:"System" }}</td>
+                        <td><small>{{ audit.details|truncatewords:15 }}</small></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="text-center text-muted py-3">No audit entries yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

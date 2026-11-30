@@ -1,8 +1,16 @@
+import base64
+import json
 import random
 from datetime import timedelta
+from django.conf import settings
+from django.core.cache import cache
+from django.core.files.base import ContentFile
+from django.core.mail import send_mail
+from django.contrib.auth.hashers import make_password
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth import login, logout, authenticate
+from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.http import JsonResponse
@@ -14,13 +22,46 @@ from .models import (
     MatchSuggestion, Claim, VerificationChallenge,
     CustodyRecord, Handover, DisposalRecord, AuditEntry
 )
-from .forms import ItemReportForm, ClaimForm, HandoverForm, DisposalForm
+from .forms import (
+    ItemReportForm, ClaimForm, HandoverForm, DisposalForm,
+    CategoryForm, LocationForm, AdminItemEditForm, StudentRegisterForm
+)
 from .matching import find_and_save_matches_for_item
+from .notifications import send_claim_notification_to_finder
+from .firebase_auth import verify_firebase_id_token, get_or_create_user_from_firebase
 
 
-def is_security_or_admin(user):
-    """Permission helper for security and staff functions"""
-    return user.is_authenticated and (user.is_staff or user.groups.filter(name='Security').exists())
+def invalidate_board_cache():
+    """Clear cached notice board data in Redis/cache after item, category, or location changes."""
+    cache.delete_many(['board_items_default', 'board_categories', 'board_locations'])
+
+
+def _attach_uploaded_photo(item, request):
+    """
+    Attach an uploaded photo from either multipart request.FILES['photo']
+    or the base64 fallback field (for drag-and-drop / clipboard paste).
+    """
+    uploaded_file = request.FILES.get('photo')
+    if uploaded_file:
+        item.photo = uploaded_file
+        return
+
+    b64_data = (request.POST.get('photo_base64') or '').strip()
+    if b64_data and ';base64,' in b64_data:
+        try:
+            header, encoded = b64_data.split(';base64,', 1)
+            ext = header.split('/')[-1].split(';')[0].lower().replace('jpeg', 'jpg')
+            if ext not in ('jpg', 'png', 'webp', 'gif'):
+                ext = 'jpg'
+            filename = f"upload_{int(timezone.now().timestamp())}.{ext}"
+            item.photo = ContentFile(base64.b64decode(encoded), name=filename)
+        except Exception as e:
+            print(f"[Warning] Base64 photo decode failed: {e}")
+
+
+def is_admin(user):
+    """Permission helper: only HeadOffice (Admin) users (superuser/staff) can access admin & custody routes."""
+    return user.is_authenticated and (user.is_superuser or user.is_staff)
 
 
 def board_view(request):
@@ -56,11 +97,26 @@ def board_view(request):
             Q(location__campus_zone__icontains=q)
         )
 
-    categories = ItemCategory.objects.all()
-    locations = Location.objects.all()
+    categories = cache.get('board_categories')
+    if categories is None:
+        categories = list(ItemCategory.objects.all())
+        cache.set('board_categories', categories, 300)
+
+    locations = cache.get('board_locations')
+    if locations is None:
+        locations = list(Location.objects.all())
+        cache.set('board_locations', locations, 300)
+
+    if not any([item_type, category_id, location_id, q]):
+        board_items = cache.get('board_items_default')
+        if board_items is None:
+            board_items = list(items[:50])
+            cache.set('board_items_default', board_items, 60)
+    else:
+        board_items = items[:50]
 
     context = {
-        'items': items[:50],  # Clean pagination / limit
+        'items': board_items,  # Clean pagination / limit
         'categories': categories,
         'locations': locations,
         'selected_type': item_type,
@@ -87,7 +143,7 @@ def item_detail_view(request, item_id):
 
     # Suggested matches (only shown to reporter or staff/security)
     matches = []
-    if request.user.is_authenticated and (request.user == item.reporter_user or is_security_or_admin(request.user)):
+    if request.user.is_authenticated and (request.user == item.reporter_user or is_admin(request.user)):
         if item.item_type == 'LOST':
             matches = item.as_lost_matches.select_related('found_item').filter(status='SUGGESTED')
         else:
@@ -113,6 +169,7 @@ def report_item_view(request):
             item = form.save(commit=False)
             if request.user.is_authenticated:
                 item.reporter_user = request.user
+            _attach_uploaded_photo(item, request)
             item.save()
 
             # If it's a FOUND item, securely record the private identifying detail
@@ -146,6 +203,7 @@ def report_item_view(request):
                 performed_by=request.user if request.user.is_authenticated else None,
                 details=f"Item #{item.id} logged at {item.location}."
             )
+            invalidate_board_cache()
 
             messages.success(request, f"Item reported successfully!{match_msg}")
             return redirect('item_detail', item_id=item.id)
@@ -202,16 +260,21 @@ def claim_item_view(request, item_id):
             # Update item status to indicate pending claim
             item.status = 'CLAIM_PENDING'
             item.save(update_fields=['status'])
+            invalidate_board_cache()
+
+            # Send email notification to the finder who reported this FOUND item
+            email_sent = send_claim_notification_to_finder(claim)
 
             AuditEntry.objects.create(
                 action=f"Claim submitted for item #{item.id}",
                 performed_by=request.user if request.user.is_authenticated else None,
-                details=f"Claim #{claim.id} by {claim.claimant_name}. Verification passed: {is_auto_passed}."
+                details=f"Claim #{claim.id} by {claim.claimant_name}. Verification passed: {is_auto_passed}. Finder email notified: {email_sent}."
             )
 
+            notify_msg = " The finder has been notified via email." if email_sent else ""
             messages.success(
                 request,
-                "Your claim has been submitted! Campus Security will verify your answers before releasing the item."
+                f"Your claim has been submitted!{notify_msg} Campus Security will verify your answers before releasing the item."
             )
             return redirect('item_detail', item_id=item.id)
     else:
@@ -231,17 +294,29 @@ def claim_item_view(request, item_id):
 
 @login_required
 def my_items_view(request):
-    """Dashboard for students and staff to view their reports and claims"""
+    """Dashboard for students and staff to view their reports and claims.
+    Also shows matched FOUND items for any LOST reports the user has submitted,
+    so they can directly see and claim their recovered item.
+    """
     my_reports = Item.objects.filter(reporter_user=request.user)
     my_claims = Claim.objects.filter(claimant_user=request.user).select_related('item', 'verification')
-    
+
+    # For each LOST item the user reported, show any matched FOUND items
+    from .models import MatchSuggestion
+    lost_reports = my_reports.filter(item_type='LOST')
+    my_matches = MatchSuggestion.objects.filter(
+        lost_item__in=lost_reports,
+        status='SUGGESTED'
+    ).select_related('lost_item', 'found_item', 'found_item__location', 'found_item__category').order_by('-score')
+
     return render(request, 'items/my_items.html', {
         'my_reports': my_reports,
         'my_claims': my_claims,
+        'my_matches': my_matches,  # Matched found items for user's lost reports
     })
 
 
-@user_passes_test(is_security_or_admin)
+@user_passes_test(is_admin)
 def security_dashboard_view(request):
     """
     Security & Custody Dashboard:
@@ -275,7 +350,7 @@ def security_dashboard_view(request):
     return render(request, 'items/security_dashboard.html', context)
 
 
-@user_passes_test(is_security_or_admin)
+@user_passes_test(is_admin)
 def evaluate_claim_view(request, claim_id, decision):
     """Security reviews challenge response and marks claim as VERIFIED or REJECTED"""
     claim = get_object_or_404(Claim.objects.select_related('item', 'verification'), pk=claim_id)
@@ -289,7 +364,39 @@ def evaluate_claim_view(request, claim_id, decision):
             claim.verification.save()
         claim.item.status = 'CLAIM_APPROVED'
         claim.item.save(update_fields=['status'])
-        messages.success(request, f"Claim #{claim.id} verified. Ready for supervised handover.")
+
+        # Generate a secure pickup OTP and email it to the claimant
+        pickup_otp = f"OTP-{random.randint(100000, 999999)}"
+        claim.pickup_otp = pickup_otp
+
+        # Send OTP to claimant's email
+        claimant_email = None
+        if claim.claimant_user and claim.claimant_user.email:
+            claimant_email = claim.claimant_user.email
+        elif '@' in claim.claimant_contact:
+            claimant_email = claim.claimant_contact
+
+        if claimant_email:
+            try:
+                send_mail(
+                    subject=f"[Campus Lost & Found] Your Pickup OTP for '{claim.item.title}'",
+                    message=(
+                        f"Hello {claim.claimant_name},\n\n"
+                        f"Your claim for '{claim.item.title}' has been APPROVED!\n\n"
+                        f"Your Pickup OTP: {pickup_otp}\n\n"
+                        f"Please visit the HeadOffice with this OTP to collect your item.\n"
+                        f"Show this OTP to the Admin at the time of collection.\n\n"
+                        f"— Campus Lost & Found System"
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[claimant_email],
+                    fail_silently=True,
+                )
+                messages.success(request, f"Claim #{claim.id} verified. Pickup OTP sent to {claimant_email}.")
+            except Exception:
+                messages.success(request, f"Claim #{claim.id} verified. Pickup OTP: {pickup_otp} (email could not be sent — share manually).")
+        else:
+            messages.success(request, f"Claim #{claim.id} verified. Pickup OTP: {pickup_otp} (no email on file — share manually).")
     elif decision == 'reject':
         claim.status = 'REJECTED'
         if hasattr(claim, 'verification'):
@@ -305,22 +412,31 @@ def evaluate_claim_view(request, claim_id, decision):
     return redirect('security_dashboard')
 
 
-@user_passes_test(is_security_or_admin)
+@user_passes_test(is_admin)
 def execute_handover_view(request, claim_id):
     """
     Supervised Handover:
-    Records OTP or signature and proof of handover.
-    Updates item status to HANDED_OVER.
+    Admin enters the OTP that was emailed to the claimant on approval.
+    System verifies it matches claim.pickup_otp before completing handover.
     """
     claim = get_object_or_404(Claim.objects.select_related('item'), pk=claim_id)
     item = claim.item
 
-    # Generate a demo OTP if not provided
-    default_otp = f"OTP-{random.randint(100000, 999999)}"
-
     if request.method == 'POST':
         form = HandoverForm(request.POST, request.FILES)
         if form.is_valid():
+            entered_otp = form.cleaned_data.get('otp_or_signature', '').strip()
+
+            # Verify OTP matches what was sent to the claimant
+            if claim.pickup_otp and entered_otp != claim.pickup_otp:
+                messages.error(request, f"❌ Incorrect OTP! The OTP entered does not match the one sent to the claimant's email. Handover cancelled.")
+                return render(request, 'items/execute_handover.html', {
+                    'claim': claim,
+                    'item': item,
+                    'form': form,
+                    'otp_mismatch': True,
+                })
+
             handover = form.save(commit=False)
             handover.claim = claim
             handover.item = item
@@ -332,6 +448,7 @@ def execute_handover_view(request, claim_id):
             claim.save()
             item.status = 'HANDED_OVER'
             item.save()
+            invalidate_board_cache()
 
             # Record in custody trail
             CustodyRecord.objects.create(
@@ -339,19 +456,19 @@ def execute_handover_view(request, claim_id):
                 custody_location="Handed over to owner",
                 officer_name=request.user.get_full_name() or request.user.username,
                 officer_user=request.user,
-                action_note=f"Supervised handover completed to {claim.claimant_name}. Token: {handover.otp_or_signature}"
+                action_note=f"Supervised handover completed to {claim.claimant_name}. OTP verified: {handover.otp_or_signature}"
             )
 
             AuditEntry.objects.create(
                 action=f"Handover executed for Item #{item.id}",
                 performed_by=request.user,
-                details=f"Item handed over to {claim.claimant_name}. OTP: {handover.otp_or_signature}"
+                details=f"Item handed over to {claim.claimant_name}. OTP verified: {handover.otp_or_signature}"
             )
 
-            messages.success(request, f"Supervised handover completed for '{item.title}'!")
+            messages.success(request, f"✅ OTP verified! Supervised handover completed for '{item.title}'!")
             return redirect('security_dashboard')
     else:
-        form = HandoverForm(initial={'otp_or_signature': default_otp})
+        form = HandoverForm(initial={'otp_or_signature': ''})
 
     return render(request, 'items/execute_handover.html', {
         'claim': claim,
@@ -360,7 +477,7 @@ def execute_handover_view(request, claim_id):
     })
 
 
-@user_passes_test(is_security_or_admin)
+@user_passes_test(is_admin)
 def dispose_item_view(request, item_id):
     """Disposes or donates an aged unclaimed item"""
     item = get_object_or_404(Item, pk=item_id, item_type='FOUND')
@@ -375,6 +492,7 @@ def dispose_item_view(request, item_id):
 
             item.status = 'DISPOSED'
             item.save()
+            invalidate_board_cache()
 
             CustodyRecord.objects.create(
                 item=item,
@@ -493,18 +611,47 @@ def api_item_matches(request, item_id):
 
 # --- Authentication Helpers (Login, Register, Logout) ---
 
+def _get_firebase_context():
+    """Return Firebase web config and enabled flag for login/register templates."""
+    fb_cfg = getattr(settings, 'FIREBASE_CONFIG', {})
+    enabled = bool(fb_cfg.get('apiKey') and fb_cfg.get('projectId'))
+    return {
+        'firebase_config_json': json.dumps(fb_cfg),
+        'firebase_enabled': enabled,
+    }
+
+
 def login_view(request):
-    """Simple login view"""
+    """Login view supporting both Email and Username, plus Google OAuth"""
+    selected_role = 'student'
     if request.method == 'POST':
-        form = AuthenticationForm(request, data=request.POST)
-        if form.is_valid():
-            user = form.get_user()
-            login(request, user)
-            messages.success(request, f"Welcome back, {user.username}!")
-            return redirect('board')
-    else:
-        form = AuthenticationForm()
-    return render(request, 'items/login.html', {'form': form})
+        identifier = (request.POST.get('username') or '').strip()
+        password = request.POST.get('password') or ''
+        selected_role = (request.POST.get('login_role') or 'student').strip()
+
+        user = authenticate(request, username=identifier, password=password)
+        if user is None and '@' in identifier:
+            matched_user = User.objects.filter(email__iexact=identifier).first()
+            if matched_user:
+                user = authenticate(request, username=matched_user.username, password=password)
+
+        if user is not None:
+            if selected_role == 'admin' and not is_admin(user):
+                messages.error(
+                    request,
+                    "Access denied: This account is a Student account, not a HeadOffice (Admin) account."
+                )
+            else:
+                login(request, user)
+                messages.success(request, f"Welcome back, {user.username}!")
+                return redirect('board')
+        else:
+            messages.error(request, "Invalid email/username or password.")
+    context = {
+        **_get_firebase_context(),
+        'selected_role': selected_role,
+    }
+    return render(request, 'items/login.html', context)
 
 
 def logout_view(request):
@@ -514,15 +661,360 @@ def logout_view(request):
     return redirect('board')
 
 
-def register_view(request):
-    """Simple user registration for students & staff"""
+@login_required
+def delete_account_view(request):
+    """Allow students to permanently delete their own account after confirmation."""
+    if is_admin(request.user):
+        messages.warning(request, "Admin accounts cannot be self-deleted from this page.")
+        return redirect('admin_dashboard')
+
     if request.method == 'POST':
-        form = UserCreationForm(request.POST)
+        user = request.user
+        username = user.username
+        email = user.email
+        AuditEntry.objects.create(
+            action=f"Student account deleted: {username}",
+            performed_by=None,
+            details=f"User {username} ({email}) permanently deleted their own account."
+        )
+        logout(request)
+        user.delete()
+        messages.info(request, "Your account has been permanently deleted.")
+        return redirect('board')
+
+    return render(request, 'items/delete_account.html')
+
+
+def register_view(request):
+    """Simple user registration for students with email & Google OAuth support"""
+    if request.method == 'POST':
+        form = StudentRegisterForm(request.POST)
         if form.is_valid():
             user = form.save()
             login(request, user)
             messages.success(request, "Account created successfully!")
             return redirect('board')
     else:
-        form = UserCreationForm()
-    return render(request, 'items/register.html', {'form': form})
+        form = StudentRegisterForm()
+    context = {'form': form, **_get_firebase_context()}
+    return render(request, 'items/register.html', context)
+
+
+def admin_register_view(request):
+    """
+    Step 1 of HeadOffice (Admin) Registration:
+    Collects new admin details and emails a 6-digit approval OTP to ADMIN_APPROVAL_EMAIL
+    (ankitmina2512@gmail.com). Account is NOT created until OTP is verified.
+    """
+    approval_email = getattr(settings, 'ADMIN_APPROVAL_EMAIL', 'ankitmina2512@gmail.com')
+
+    if request.method == 'POST':
+        form = StudentRegisterForm(request.POST)
+        if form.is_valid():
+            username = form.cleaned_data['username']
+            email = form.cleaned_data['email']
+            password_hash = make_password(form.cleaned_data['password1'])
+            otp = f"{random.randint(100000, 999999)}"
+
+            request.session['pending_admin_reg'] = {
+                'username': username,
+                'email': email,
+                'password_hash': password_hash,
+                'otp': otp,
+                'expires_at': (timezone.now() + timedelta(minutes=10)).timestamp(),
+                'attempts': 0,
+            }
+
+            try:
+                send_mail(
+                    subject=f"[LPU Lost & Found] Admin Account Approval OTP: {otp}",
+                    message=(
+                        f"Hello HeadOffice Owner,\n\n"
+                        f"Someone is requesting to create a new HeadOffice (Admin) account:\n\n"
+                        f"  - Requested Username: {username}\n"
+                        f"  - Applicant Email: {email}\n\n"
+                        f"Your 6-digit Approval OTP is: {otp}\n"
+                        f"(Valid for 10 minutes. Share this OTP only if you approve this Admin account.)\n\n"
+                        f"- LPU Campus Lost & Found Portal"
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[approval_email],
+                    fail_silently=False,
+                )
+                messages.info(request, f"An approval OTP has been sent to {approval_email}. Enter it below to create the Admin account.")
+                return redirect('admin_register_verify')
+            except Exception as e:
+                request.session.pop('pending_admin_reg', None)
+                messages.error(request, f"Could not send approval OTP email: {e}")
+    else:
+        form = StudentRegisterForm()
+
+    return render(request, 'items/admin_register.html', {
+        'form': form,
+        'approval_email': approval_email,
+    })
+
+
+def admin_register_verify_view(request):
+    """
+    Step 2 of HeadOffice (Admin) Registration:
+    Verifies the 6-digit OTP sent to ADMIN_APPROVAL_EMAIL. Only creates the Admin user
+    if the OTP matches and has not expired.
+    """
+    pending = request.session.get('pending_admin_reg')
+    approval_email = getattr(settings, 'ADMIN_APPROVAL_EMAIL', 'ankitmina2512@gmail.com')
+
+    if not pending:
+        messages.warning(request, "No pending Admin registration found. Please fill the registration form first.")
+        return redirect('admin_register')
+
+    if timezone.now().timestamp() > pending.get('expires_at', 0):
+        request.session.pop('pending_admin_reg', None)
+        messages.error(request, "Approval OTP has expired. Please submit the Admin registration form again.")
+        return redirect('admin_register')
+
+    if request.method == 'POST':
+        entered_otp = (request.POST.get('otp') or '').strip()
+        if entered_otp == pending.get('otp'):
+            if User.objects.filter(username=pending['username']).exists():
+                request.session.pop('pending_admin_reg', None)
+                messages.error(request, "This username was already taken. Please try another username.")
+                return redirect('admin_register')
+
+            if User.objects.filter(email__iexact=pending['email']).exists():
+                request.session.pop('pending_admin_reg', None)
+                messages.error(request, "An account with this email already exists. Please use a different email.")
+                return redirect('admin_register')
+
+            user = User(
+                username=pending['username'],
+                email=pending['email'],
+                password=pending['password_hash'],
+                is_staff=True,
+                is_superuser=True,
+            )
+            user.save()
+            request.session.pop('pending_admin_reg', None)
+
+            AuditEntry.objects.create(
+                action=f"New Admin account created via OTP: {user.username}",
+                performed_by=user,
+                details=f"Approved via OTP sent to {approval_email}.",
+            )
+
+            login(request, user)
+            messages.success(request, f"HeadOffice (Admin) account '{user.username}' created and verified!")
+            return redirect('admin_dashboard')
+
+        pending['attempts'] = pending.get('attempts', 0) + 1
+        if pending['attempts'] >= 5:
+            request.session.pop('pending_admin_reg', None)
+            messages.error(request, "Too many incorrect OTP attempts. Admin account was NOT created.")
+            return redirect('admin_register')
+
+        request.session['pending_admin_reg'] = pending
+        messages.error(request, f"Invalid OTP! Admin account was NOT created. ({5 - pending['attempts']} attempts left)")
+
+    return render(request, 'items/admin_register_verify.html', {
+        'pending_username': pending.get('username'),
+        'pending_email': pending.get('email'),
+        'approval_email': approval_email,
+    })
+
+
+def firebase_login_view(request):
+    """
+    Verify Firebase OAuth ID token from frontend and log in (or register) the user in Django.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'POST request required.'}, status=405)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8'))
+        id_token = payload.get('id_token', '')
+        decoded = verify_firebase_id_token(id_token)
+        user = get_or_create_user_from_firebase(decoded)
+        if is_admin(user):
+            return JsonResponse({
+                'success': False,
+                'error': 'This email is registered as a HeadOffice (Admin) account. Please log in using Admin username & password.',
+            }, status=403)
+        login(request, user)
+        display_name = user.get_full_name() or user.username
+        messages.success(request, f"Welcome, {display_name}!")
+        return JsonResponse({'success': True, 'redirect_url': '/'})
+    except Exception as e:
+        return JsonResponse({'success': False, 'error': str(e)}, status=400)
+
+
+# =============================================================================
+# ADMIN CRUD OPERATIONS (Categories, Locations, Items)
+# =============================================================================
+
+@user_passes_test(is_admin)
+def admin_dashboard_view(request):
+    """Central admin dashboard with counts and quick links"""
+    context = {
+        'total_items': Item.objects.count(),
+        'total_categories': ItemCategory.objects.count(),
+        'total_locations': Location.objects.count(),
+        'total_claims': Claim.objects.count(),
+        'total_users': User.objects.count(),
+        'pending_claims': Claim.objects.filter(status='PENDING_VERIFICATION').count(),
+        'recent_items': Item.objects.all()[:5],
+        'recent_audits': AuditEntry.objects.all()[:10],
+    }
+    return render(request, 'items/admin/dashboard.html', context)
+
+
+# --- Category CRUD ---
+
+@user_passes_test(is_admin)
+def category_list_view(request):
+    categories = ItemCategory.objects.annotate(item_count=Count('items')).order_by('name')
+    return render(request, 'items/admin/category_list.html', {'categories': categories})
+
+
+@user_passes_test(is_admin)
+def category_create_view(request):
+    if request.method == 'POST':
+        form = CategoryForm(request.POST)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Category '{form.cleaned_data['name']}' created successfully!")
+            return redirect('admin_category_list')
+    else:
+        form = CategoryForm()
+    return render(request, 'items/admin/category_form.html', {'form': form, 'action': 'Create'})
+
+
+@user_passes_test(is_admin)
+def category_edit_view(request, pk):
+    category = get_object_or_404(ItemCategory, pk=pk)
+    if request.method == 'POST':
+        form = CategoryForm(request.POST, instance=category)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Category '{category.name}' updated!")
+            return redirect('admin_category_list')
+    else:
+        form = CategoryForm(instance=category)
+    return render(request, 'items/admin/category_form.html', {'form': form, 'action': 'Edit', 'obj': category})
+
+
+@user_passes_test(is_admin)
+def category_delete_view(request, pk):
+    category = get_object_or_404(ItemCategory, pk=pk)
+    if request.method == 'POST':
+        name = category.name
+        category.delete()
+        messages.warning(request, f"Category '{name}' deleted.")
+        return redirect('admin_category_list')
+    return render(request, 'items/admin/confirm_delete.html', {
+        'obj': category, 'obj_type': 'Category', 'back_url': 'admin_category_list'
+    })
+
+
+# --- Location CRUD ---
+
+@user_passes_test(is_admin)
+def location_list_view(request):
+    locations = Location.objects.annotate(item_count=Count('items')).order_by('campus_zone', 'name')
+    return render(request, 'items/admin/location_list.html', {'locations': locations})
+
+
+@user_passes_test(is_admin)
+def location_create_view(request):
+    if request.method == 'POST':
+        form = LocationForm(request.POST)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Location '{form.cleaned_data['name']}' created!")
+            return redirect('admin_location_list')
+    else:
+        form = LocationForm()
+    return render(request, 'items/admin/location_form.html', {'form': form, 'action': 'Create'})
+
+
+@user_passes_test(is_admin)
+def location_edit_view(request, pk):
+    location = get_object_or_404(Location, pk=pk)
+    if request.method == 'POST':
+        form = LocationForm(request.POST, instance=location)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Location '{location.name}' updated!")
+            return redirect('admin_location_list')
+    else:
+        form = LocationForm(instance=location)
+    return render(request, 'items/admin/location_form.html', {'form': form, 'action': 'Edit', 'obj': location})
+
+
+@user_passes_test(is_admin)
+def location_delete_view(request, pk):
+    location = get_object_or_404(Location, pk=pk)
+    if request.method == 'POST':
+        name = location.name
+        location.delete()
+        messages.warning(request, f"Location '{name}' deleted.")
+        return redirect('admin_location_list')
+    return render(request, 'items/admin/confirm_delete.html', {
+        'obj': location, 'obj_type': 'Location', 'back_url': 'admin_location_list'
+    })
+
+
+# --- Item CRUD (Admin can edit/delete any item) ---
+
+@user_passes_test(is_admin)
+def admin_item_list_view(request):
+    items = Item.objects.select_related('category', 'location').all()
+
+    # Filters
+    item_type = request.GET.get('type')
+    if item_type in ['LOST', 'FOUND']:
+        items = items.filter(item_type=item_type)
+    status = request.GET.get('status')
+    if status:
+        items = items.filter(status=status)
+    q = request.GET.get('q')
+    if q:
+        items = items.filter(Q(title__icontains=q) | Q(description__icontains=q))
+
+    return render(request, 'items/admin/item_list.html', {
+        'items': items,
+        'selected_type': item_type,
+        'selected_status': status,
+        'search_query': q or '',
+    })
+
+
+@user_passes_test(is_admin)
+def admin_item_edit_view(request, pk):
+    """Admin-only (HeadOffice) item edit view"""
+    item = get_object_or_404(Item, pk=pk)
+    if request.method == 'POST':
+        form = AdminItemEditForm(request.POST, request.FILES, instance=item)
+        if form.is_valid():
+            edited_item = form.save(commit=False)
+            _attach_uploaded_photo(edited_item, request)
+            edited_item.save()
+            invalidate_board_cache()
+            messages.success(request, f"Item #{item.id} '{item.title}' updated!")
+            return redirect('admin_item_list')
+    else:
+        form = AdminItemEditForm(instance=item)
+    return render(request, 'items/admin/item_edit.html', {'form': form, 'item': item})
+
+
+@user_passes_test(is_admin)
+def admin_item_delete_view(request, pk):
+    item = get_object_or_404(Item, pk=pk)
+    if request.method == 'POST':
+        title = item.title
+        item.delete()
+        invalidate_board_cache()
+        messages.warning(request, f"Item '{title}' deleted.")
+        return redirect('admin_item_list')
+    return render(request, 'items/admin/confirm_delete.html', {
+        'obj': item, 'obj_type': 'Item', 'back_url': 'admin_item_list'
+    })

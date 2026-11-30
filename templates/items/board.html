@@ -1,29 +1,56 @@
 {% extends 'base.html' %}
 
-{% block title %}Public Notice Board - Campus Lost & Found{% endblock %}
+{% block title %}LPU Campus Notice Board - Lost & Found{% endblock %}
 
 {% block content %}
-<div class="row mb-4 align-items-center">
-    <div class="col-md-8">
-        <h2 class="fw-bold mb-1"><i class="bi bi-pin-angle text-danger"></i> Campus Notice Board</h2>
-        <p class="text-muted mb-0">Browse recently reported lost and found items. Identifying details are kept strictly private for ownership verification.</p>
+<!-- LPU Header & Quick Action Row -->
+<div class="row mb-3 align-items-center">
+    <div class="col-md-7">
+        <h3 class="fw-bold mb-1 text-dark">
+            <i class="bi bi-pin-angle-fill text-danger me-1"></i> LPU Campus Notice Board
+        </h3>
+        <p class="text-muted small mb-0">
+            Browse recently reported lost and found items across LPU academic blocks, hostels, and UniMall. Identifying details are kept strictly private for ownership verification.
+        </p>
     </div>
-    <div class="col-md-4 text-md-end mt-3 mt-md-0">
-        <a href="{% url 'report_item' %}" class="btn btn-primary px-3 shadow-sm">
+    <div class="col-md-5 text-md-end mt-3 mt-md-0">
+        <a href="{% url 'report_item' %}" class="btn btn-lpu-orange shadow-sm px-4 py-2">
             <i class="bi bi-camera-fill me-1"></i> Report Lost or Found Item
         </a>
     </div>
 </div>
 
+<!-- Quick Pills Navigation (Matching Screenshot 2 Style) -->
+<div class="d-flex flex-wrap gap-2 mb-4 align-items-center">
+    <span class="small fw-bold text-secondary me-1">Quick Filters:</span>
+    <a href="{% url 'board' %}" class="lpu-pill {% if not selected_type %}bg-dark{% endif %}">
+        <i class="bi bi-collection"></i> All Items
+    </a>
+    <a href="{% url 'board' %}?type=LOST" class="lpu-pill" style="background-color: #dc2626;">
+        <i class="bi bi-search"></i> Lost Items
+    </a>
+    <a href="{% url 'board' %}?type=FOUND" class="lpu-pill" style="background-color: #16a34a;">
+        <i class="bi bi-check2-circle"></i> Found Items
+    </a>
+    <a href="{% url 'analytics' %}" class="lpu-pill lpu-pill-blue">
+        <i class="bi bi-bar-chart-fill"></i> Recovery Stats
+    </a>
+    {% if user.is_staff or user.is_superuser %}
+    <a href="{% url 'security_dashboard' %}" class="lpu-pill" style="background-color: #7c2d12;">
+        <i class="bi bi-shield-lock-fill"></i> HeadOffice Custody Desk
+    </a>
+    {% endif %}
+</div>
+
 <!-- Search and Filter Bar -->
-<div class="card shadow-sm border-0 mb-4">
-    <div class="card-body p-3">
+<div class="card shadow-sm border-0 mb-4" style="border-radius: 12px; border: 1px solid #fed7aa !important;">
+    <div class="card-body p-3 bg-white" style="border-radius: 12px;">
         <form method="GET" action="{% url 'board' %}" class="row g-2 align-items-center">
             <!-- Keyword search -->
             <div class="col-md-4">
                 <div class="input-group">
-                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search keywords, items, brand...">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="q" value="{{ search_query }}" class="form-control border-start-0" placeholder="Search item name, brand, color...">
                 </div>
             </div>
 
@@ -51,7 +78,7 @@
             <!-- Location Filter -->
             <div class="col-md-2">
                 <select name="location" class="form-select">
-                    <option value="">All Locations</option>
+                    <option value="">All LPU Blocks</option>
                     {% for loc in locations %}
                         <option value="{{ loc.id }}" {% if selected_location == loc.id|stringformat:"s" %}selected{% endif %}>
                             {{ loc.campus_zone }} - {{ loc.name }}
@@ -61,7 +88,7 @@
             </div>
 
             <div class="col-md-1 d-grid">
-                <button type="submit" class="btn btn-dark">Filter</button>
+                <button type="submit" class="btn btn-dark fw-bold">Filter</button>
             </div>
         </form>
     </div>
@@ -71,23 +98,23 @@
 <div class="row g-3">
     {% for item in items %}
         <div class="col-sm-6 col-md-4 col-lg-3">
-            <div class="card h-100 shadow-sm border-0 item-card">
+            <div class="card h-100 shadow-sm lpu-card">
                 <!-- Thumbnail or Default Icon -->
                 {% if item.photo %}
                     <img src="{{ item.photo.url }}" class="card-img-top" alt="{{ item.title }}" style="height: 180px; object-fit: cover;">
                 {% else %}
                     <div class="bg-light text-center py-5 border-bottom text-muted">
-                        <i class="bi bi-image" style="font-size: 2.5rem;"></i>
-                        <p class="small mb-0 mt-1">No Photo Uploaded</p>
+                        <i class="bi bi-image" style="font-size: 2.5rem; color: #cbd5e1;"></i>
+                        <p class="small mb-0 mt-1 text-secondary">No Photo Uploaded</p>
                     </div>
                 {% endif %}
 
                 <div class="card-body d-flex flex-column p-3">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="badge {% if item.item_type == 'LOST' %}badge-lost{% else %}badge-found{% endif %} px-2 py-1">
-                            {{ item.get_item_type_display }}
+                    <div class="d-flex justify-content-between align-items-center gap-1 mb-2">
+                        <span class="badge {% if item.item_type == 'LOST' %}badge-lost{% else %}badge-found{% endif %} px-2 py-1 flex-shrink-0">
+                            {{ item.item_type|title }}
                         </span>
-                        <span class="badge bg-secondary-subtle text-secondary small">{{ item.category.name }}</span>
+                        <span class="badge bg-light text-dark border small text-truncate" style="max-width: 145px;" title="{{ item.category.name }}">{{ item.category.name }}</span>
                     </div>
 
                     <h5 class="card-title fs-6 fw-bold mb-1 text-truncate" title="{{ item.title }}">{{ item.title }}</h5>
@@ -97,29 +124,29 @@
 
                     <div class="border-top pt-2 mt-2 small text-secondary">
                         <div class="d-flex align-items-center mb-1 text-truncate">
-                            <i class="bi bi-geo-alt me-1 text-danger"></i>
-                            <span class="text-truncate">{{ item.location.name|default:"Campus" }}</span>
+                            <i class="bi bi-geo-alt-fill me-1 text-danger"></i>
+                            <span class="text-truncate">{{ item.location.name|default:"LPU Campus" }}</span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center">
                             <span><i class="bi bi-calendar3 me-1"></i> {{ item.event_date }}</span>
-                            <span class="badge bg-light text-dark border">{{ item.get_status_display }}</span>
+                            <span class="badge bg-light text-secondary border">{{ item.get_status_display }}</span>
                         </div>
                     </div>
                 </div>
 
                 <div class="card-footer bg-white border-0 pt-0 pb-3 px-3">
-                    <a href="{% url 'item_detail' item.id %}" class="btn btn-outline-dark btn-sm w-100">
-                        View Details {% if item.item_type == 'FOUND' %}& Claim{% endif %}
+                    <a href="{% url 'item_detail' item.id %}" class="btn btn-outline-dark btn-sm w-100 fw-semibold">
+                        View Details {% if item.item_type == 'FOUND' %}&amp; Claim{% endif %}
                     </a>
                 </div>
             </div>
         </div>
     {% empty %}
         <div class="col-12 text-center py-5">
-            <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
-            <h4 class="mt-3 text-secondary">No items found matching your criteria</h4>
-            <p class="text-muted">Try clearing filters or report a new item.</p>
-            <a href="{% url 'board' %}" class="btn btn-outline-secondary btn-sm">Clear Filters</a>
+            <i class="bi bi-inbox text-muted" style="font-size: 3.5rem;"></i>
+            <h4 class="mt-3 text-secondary">No items found matching your filter</h4>
+            <p class="text-muted">Try clearing the search query or report a new lost/found item.</p>
+            <a href="{% url 'board' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">Clear Filters</a>
         </div>
     {% endfor %}
 </div>

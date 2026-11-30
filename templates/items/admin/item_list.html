@@ -1,0 +1,116 @@
+{% extends 'base.html' %}
+
+{% block title %}Manage Items - LPU Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="fw-bold text-dark mb-1"><i class="bi bi-box-seam-fill text-warning me-2"></i> All Items</h3>
+        <p class="text-muted small mb-0">
+            <a href="{% url 'admin_dashboard' %}" class="text-decoration-none">Admin</a> → Items
+        </p>
+    </div>
+    <a href="{% url 'report_item' %}" class="btn btn-lpu-orange">
+        <i class="bi bi-plus-circle me-1"></i> Report New Item
+    </a>
+</div>
+
+<!-- Filter Bar -->
+<div class="card shadow-sm border-0 mb-3" style="border-radius: 10px;">
+    <div class="card-body py-2 px-3">
+        <form method="GET" class="row g-2 align-items-center">
+            <div class="col-md-4">
+                <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Search by title or description...">
+            </div>
+            <div class="col-md-2">
+                <select name="type" class="form-select form-select-sm">
+                    <option value="">All Types</option>
+                    <option value="LOST" {% if selected_type == 'LOST' %}selected{% endif %}>Lost</option>
+                    <option value="FOUND" {% if selected_type == 'FOUND' %}selected{% endif %}>Found</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    <option value="REPORTED" {% if selected_status == 'REPORTED' %}selected{% endif %}>Reported</option>
+                    <option value="MATCH_SUGGESTED" {% if selected_status == 'MATCH_SUGGESTED' %}selected{% endif %}>Match Suggested</option>
+                    <option value="CLAIM_PENDING" {% if selected_status == 'CLAIM_PENDING' %}selected{% endif %}>Claim Pending</option>
+                    <option value="CLAIM_APPROVED" {% if selected_status == 'CLAIM_APPROVED' %}selected{% endif %}>Claim Approved</option>
+                    <option value="HANDED_OVER" {% if selected_status == 'HANDED_OVER' %}selected{% endif %}>Handed Over</option>
+                    <option value="DISPOSED" {% if selected_status == 'DISPOSED' %}selected{% endif %}>Disposed</option>
+                </select>
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-dark btn-sm w-100">Filter</button>
+            </div>
+            <div class="col-md-2 text-end">
+                <span class="badge bg-secondary">{{ items|length }} items</span>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0 lpu-card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 50px;">ID</th>
+                        <th style="width: 60px;">Photo</th>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Category</th>
+                        <th>Location</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr>
+                        <td><strong>#{{ item.id }}</strong></td>
+                        <td>
+                            {% if item.photo %}
+                                <img src="{{ item.photo.url }}" alt="" style="width: 42px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb;">
+                            {% else %}
+                                <div style="width: 42px; height: 42px; border-radius: 6px; background: #f1f5f9; display: flex; align-items: center; justify-content: center;">
+                                    <i class="bi bi-image text-muted"></i>
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <strong>{{ item.title|truncatewords:5 }}</strong><br>
+                            <small class="text-muted">{{ item.reporter_name }}</small>
+                        </td>
+                        <td>
+                            <span class="badge {% if item.item_type == 'LOST' %}badge-lost{% else %}badge-found{% endif %}">
+                                {{ item.item_type }}
+                            </span>
+                        </td>
+                        <td><small>{{ item.category.name|truncatewords:3 }}</small></td>
+                        <td><small>{{ item.location.name|default:"-"|truncatewords:4 }}</small></td>
+                        <td><small>{{ item.event_date }}</small></td>
+                        <td><span class="badge bg-light text-dark border small">{{ item.get_status_display }}</span></td>
+                        <td class="text-end text-nowrap">
+                            <a href="{% url 'item_detail' item.id %}" class="btn btn-sm btn-outline-secondary" title="View">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                            <a href="{% url 'admin_item_edit' item.id %}" class="btn btn-sm btn-outline-primary" title="Edit">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <a href="{% url 'admin_item_delete' item.id %}" class="btn btn-sm btn-outline-danger" title="Delete">
+                                <i class="bi bi-trash"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="9" class="text-center text-muted py-4">No items match your filter.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

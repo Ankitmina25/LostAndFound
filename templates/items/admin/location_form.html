@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ action }} Location - LPU Admin{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <a href="{% url 'admin_location_list' %}" class="btn btn-outline-secondary btn-sm mb-3">
+            <i class="bi bi-arrow-left"></i> Back to Locations
+        </a>
+
+        <div class="card shadow-sm border-0 lpu-card">
+            <div class="lpu-card-header-orange">
+                <i class="bi bi-geo-alt-fill me-2"></i> {{ action }} Campus Location
+            </div>
+            <div class="card-body p-4">
+                <form method="POST">
+                    {% csrf_token %}
+                    {% for field in form %}
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.help_text %}<div class="form-text small">{{ field.help_text }}</div>{% endif %}
+                            {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                        </div>
+                    {% endfor %}
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-lpu-orange btn-lg fw-bold">
+                            <i class="bi bi-check-lg me-1"></i> {{ action }} Location
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

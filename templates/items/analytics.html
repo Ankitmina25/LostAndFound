@@ -1,43 +1,150 @@
 {% extends 'base.html' %}
 
-{% block title %}Campus Return Rate & Analytics{% endblock %}
+{% block title %}Campus Return Rate & Analytics - LPU UMS{% endblock %}
+
+{% block extra_head %}
+<style>
+    .analytics-kpi-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        padding: 20px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+        height: 100%;
+    }
+
+    .analytics-kpi-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07);
+    }
+
+    .kpi-icon-box {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.2rem;
+        flex-shrink: 0;
+    }
+
+    .kpi-label {
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #6b7280;
+    }
+
+    .kpi-value {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 2rem;
+        font-weight: 800;
+        color: #111827;
+        line-height: 1.15;
+    }
+
+    .analytics-row {
+        padding: 12px 16px;
+        border-bottom: 1px solid #f1f5f9;
+        transition: background-color 0.15s ease;
+    }
+
+    .analytics-row:last-child {
+        border-bottom: none;
+    }
+
+    .analytics-row:hover {
+        background-color: #fffaf5;
+    }
+
+    .count-pill-red {
+        background-color: #fee2e2;
+        color: #b91c1c;
+        font-weight: 700;
+        font-size: 0.78rem;
+        padding: 5px 12px;
+        border-radius: 20px;
+    }
+
+    .count-pill-orange {
+        background-color: #ffedd5;
+        color: #c2410c;
+        font-weight: 700;
+        font-size: 0.78rem;
+        padding: 5px 12px;
+        border-radius: 20px;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="row mb-4">
-    <div class="col-12">
-        <h3 class="fw-bold mb-1"><i class="bi bi-graph-up-arrow text-primary"></i> Campus Lost & Found Analytics</h3>
-        <p class="text-muted">Real-time recovery metrics, loss hotspots, and verification audit indicators.</p>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h3 class="fw-bold mb-1 text-dark">
+            <i class="bi bi-graph-up-arrow me-2" style="color: var(--lpu-orange);"></i>Campus Lost &amp; Found Analytics
+        </h3>
+        <p class="text-muted mb-0 small">Real-time recovery metrics, loss hotspots, and verification audit indicators.
+        </p>
     </div>
+    <a href="{% url 'board' %}" class="btn btn-outline-dark btn-sm fw-semibold rounded-pill px-3">
+        <i class="bi bi-arrow-left me-1"></i> Back to Notice Board
+    </a>
 </div>
 
 <!-- Key Stat Cards -->
 <div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm bg-primary text-white p-3">
-            <h6 class="text-white-50 text-uppercase small fw-bold">Return / Recovery Rate</h6>
-            <h2 class="fw-bold mb-0">{{ return_rate }}%</h2>
-            <small class="text-white-50 mt-1">Successfully reunited with owners</small>
+    <div class="col-sm-6 col-lg-3">
+        <div class="analytics-kpi-card" style="border-top: 4px solid #f26522;">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="kpi-label">Return / Recovery Rate</span>
+                <div class="kpi-icon-box" style="background: #fff7ed; color: #f26522;">
+                    <i class="bi bi-arrow-repeat"></i>
+                </div>
+            </div>
+            <div class="kpi-value mb-1">{{ return_rate }}%</div>
+            <div class="small text-muted">Successfully reunited with owners</div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm bg-success text-white p-3">
-            <h6 class="text-white-50 text-uppercase small fw-bold">Items Handed Over</h6>
-            <h2 class="fw-bold mb-0">{{ total_returned }}</h2>
-            <small class="text-white-50 mt-1">Supervised & verified</small>
+
+    <div class="col-sm-6 col-lg-3">
+        <div class="analytics-kpi-card" style="border-top: 4px solid #16a34a;">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="kpi-label">Items Handed Over</span>
+                <div class="kpi-icon-box" style="background: #dcfce7; color: #16a34a;">
+                    <i class="bi bi-patch-check-fill"></i>
+                </div>
+            </div>
+            <div class="kpi-value mb-1">{{ total_returned }}</div>
+            <div class="small text-muted">Supervised &amp; OTP verified</div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm bg-info text-white p-3">
-            <h6 class="text-white-50 text-uppercase small fw-bold">Total Found Reported</h6>
-            <h2 class="fw-bold mb-0">{{ total_found }}</h2>
-            <small class="text-white-50 mt-1">Across all campus zones</small>
+
+    <div class="col-sm-6 col-lg-3">
+        <div class="analytics-kpi-card" style="border-top: 4px solid #0284c7;">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="kpi-label">Total Found Reported</span>
+                <div class="kpi-icon-box" style="background: #e0f2fe; color: #0284c7;">
+                    <i class="bi bi-box-seam-fill"></i>
+                </div>
+            </div>
+            <div class="kpi-value mb-1">{{ total_found }}</div>
+            <div class="small text-muted">Across all LPU campus zones</div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm bg-warning text-dark p-3">
-            <h6 class="text-dark-50 text-uppercase small fw-bold">Verification Failure Rate</h6>
-            <h2 class="fw-bold mb-0">{{ failure_rate }}%</h2>
-            <small class="text-muted mt-1">Signal for rejected/false claims</small>
+
+    <div class="col-sm-6 col-lg-3">
+        <div class="analytics-kpi-card" style="border-top: 4px solid #d97706;">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="kpi-label">Verification Failure Rate</span>
+                <div class="kpi-icon-box" style="background: #fef3c7; color: #d97706;">
+                    <i class="bi bi-shield-exclamation"></i>
+                </div>
+            </div>
+            <div class="kpi-value mb-1">{{ failure_rate }}%</div>
+            <div class="small text-muted">Signal for rejected / false claims</div>
         </div>
     </div>
 </div>
@@ -45,49 +152,54 @@
 <!-- Detailed Breakdown -->
 <div class="row g-4">
     <!-- Hotspots -->
-    <div class="col-md-6">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h5 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill text-danger me-1"></i> Top Loss Hotspots</h5>
+    <div class="col-lg-6">
+        <div class="lpu-card h-100">
+            <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-geo-alt-fill text-danger me-2"></i>Top Loss Hotspots</span>
+                <span class="badge bg-white text-dark border small">Campus Zones</span>
             </div>
-            <div class="card-body p-3">
-                <ul class="list-group list-group-flush">
-                    {% for spot in hotspots %}
-                        <li class="list-group-item d-flex justify-content-between align-items-center px-0">
-                            <div>
-                                <strong>{{ spot.name }}</strong>
-                                <div class="small text-muted">{{ spot.campus_zone }}</div>
-                            </div>
-                            <span class="badge bg-danger rounded-pill">{{ spot.item_count }} items</span>
-                        </li>
-                    {% empty %}
-                        <li class="list-group-item text-muted">No location data yet.</li>
-                    {% endfor %}
-                </ul>
+            <div class="card-body p-0">
+                {% for spot in hotspots %}
+                <div class="analytics-row d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-3">
+                        <span
+                            class="badge rounded-circle bg-light text-secondary border d-flex align-items-center justify-content-center"
+                            style="width: 28px; height: 28px; font-weight: 700;">{{ forloop.counter }}</span>
+                        <div>
+                            <div class="fw-bold text-dark" style="font-size: 0.94rem;">{{ spot.name }}</div>
+                            <div class="small text-muted">{{ spot.campus_zone }}</div>
+                        </div>
+                    </div>
+                    <span class="count-pill-red">{{ spot.item_count }} items</span>
+                </div>
+                {% empty %}
+                <div class="p-4 text-center text-muted small">No location data recorded yet.</div>
+                {% endfor %}
             </div>
         </div>
     </div>
 
     <!-- Category Breakdown -->
-    <div class="col-md-6">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white py-3 border-bottom">
-                <h5 class="fw-bold mb-0"><i class="bi bi-tags-fill text-primary me-1"></i> Category Distribution</h5>
+    <div class="col-lg-6">
+        <div class="lpu-card h-100">
+            <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-tags-fill me-2" style="color: var(--lpu-orange);"></i>Category Distribution</span>
+                <span class="badge bg-white text-dark border small">Retention Policy</span>
             </div>
-            <div class="card-body p-3">
-                <ul class="list-group list-group-flush">
-                    {% for cat in category_stats %}
-                        <li class="list-group-item d-flex justify-content-between align-items-center px-0">
-                            <div>
-                                <strong>{{ cat.name }}</strong>
-                                <div class="small text-muted">Retention: {{ cat.retention_days }} days</div>
-                            </div>
-                            <span class="badge bg-primary rounded-pill">{{ cat.item_count }} items</span>
-                        </li>
-                    {% empty %}
-                        <li class="list-group-item text-muted">No categories recorded yet.</li>
-                    {% endfor %}
-                </ul>
+            <div class="card-body p-0">
+                {% for cat in category_stats %}
+                <div class="analytics-row d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="fw-bold text-dark" style="font-size: 0.94rem;">{{ cat.name }}</div>
+                        <div class="small text-muted">
+                            <i class="bi bi-clock-history me-1"></i>Retention: {{ cat.retention_days }} days
+                        </div>
+                    </div>
+                    <span class="count-pill-orange">{{ cat.item_count }} items</span>
+                </div>
+                {% empty %}
+                <div class="p-4 text-center text-muted small">No categories recorded yet.</div>
+                {% endfor %}
             </div>
         </div>
     </div>

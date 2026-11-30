@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+
+{% block title %}Confirm Delete - LPU Admin{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0 mt-4" style="border-radius: 14px;">
+            <div class="card-header bg-danger text-white py-3 text-center" style="border-radius: 14px 14px 0 0;">
+                <h4 class="fw-bold mb-0"><i class="bi bi-exclamation-triangle-fill me-2"></i> Confirm Delete</h4>
+            </div>
+            <div class="card-body p-4 text-center">
+                <i class="bi bi-trash3 text-danger" style="font-size: 3rem;"></i>
+                <h5 class="mt-3 mb-1 fw-bold text-dark">Delete this {{ obj_type }}?</h5>
+                <p class="text-muted mb-3">
+                    <strong>"{{ obj }}"</strong>
+                </p>
+                <div class="alert alert-warning small text-start">
+                    <i class="bi bi-info-circle-fill me-1"></i>
+                    This action is <strong>permanent</strong> and cannot be undone. All related data will also be removed.
+                </div>
+
+                <form method="POST" class="d-flex gap-2 justify-content-center">
+                    {% csrf_token %}
+                    <a href="{% url back_url %}" class="btn btn-outline-secondary px-4">
+                        <i class="bi bi-x-lg me-1"></i> Cancel
+                    </a>
+                    <button type="submit" class="btn btn-danger px-4 fw-bold">
+                        <i class="bi bi-trash me-1"></i> Yes, Delete Permanently
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

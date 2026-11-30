@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+
+{% block title %}Delete Account - LPU UMS Lost &amp; Found{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+            <div class="card border-danger shadow-sm">
+                <div class="card-header bg-danger text-white py-3">
+                    <h5 class="mb-0 fw-bold">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Delete Your Account
+                    </h5>
+                </div>
+                <div class="card-body p-4">
+                    <p class="mb-3">
+                        Are you sure you want to permanently delete your account
+                        <strong>{{ request.user.username }}</strong>
+                        ({{ request.user.email|default:"no email" }})?
+                    </p>
+                    <div class="alert alert-warning small mb-4">
+                        <i class="bi bi-info-circle-fill me-1"></i>
+                        <strong>Note:</strong> This action cannot be undone. You will be logged out immediately and your login credentials will be permanently removed.
+                    </div>
+                    <form method="POST" action="{% url 'delete_account' %}">
+                        {% csrf_token %}
+                        <div class="d-flex gap-2 justify-content-end">
+                            <a href="{% url 'my_items' %}" class="btn btn-outline-secondary">
+                                Cancel
+                            </a>
+                            <button type="submit" class="btn btn-danger fw-bold">
+                                <i class="bi bi-trash3-fill me-1"></i> Yes, Delete My Account
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

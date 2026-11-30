@@ -1,0 +1,15 @@
+# Secrets & Environment Variables (never commit to GitHub)
+.env
+secrets/
+
+# Python & Django cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+
+# macOS
+.DS_Store

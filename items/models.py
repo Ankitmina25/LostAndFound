@@ -83,11 +83,16 @@ class Item(models.Model):
         return f"[{self.get_item_type_display()}] {self.title} - {self.status}"
 
     def save(self, *args, **kwargs):
-        # Auto-strip EXIF metadata from newly uploaded photo before saving to protect GPS privacy
-        if self.photo and hasattr(self.photo, 'file') and not getattr(self.photo, '_committed', False):
-            processed_photo = strip_exif_and_resize(self.photo)
-            if processed_photo:
-                self.photo = processed_photo
+        # Auto-strip EXIF metadata from newly uploaded photo to protect GPS privacy
+        if self.photo:
+            is_new_upload = hasattr(self.photo, 'file') and not getattr(self.photo, '_committed', False)
+            if is_new_upload:
+                try:
+                    cleaned = strip_exif_and_resize(self.photo)
+                    if cleaned:
+                        self.photo = cleaned
+                except Exception as e:
+                    print(f"[Warning] EXIF strip failed, saving original: {e}")
         super().save(*args, **kwargs)
 
     @property
@@ -169,6 +174,7 @@ class Claim(models.Model):
     claimant_contact = models.CharField(max_length=50)
     claimant_user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='claims')
     status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='PENDING_VERIFICATION')
+    pickup_otp = models.CharField(max_length=20, blank=True, default='', help_text="OTP sent to claimant's email on approval; admin verifies this at handover")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

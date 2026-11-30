@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}HeadOffice (Admin) Registration - LPU UMS{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-4">
+    <div class="col-md-7 col-lg-5">
+        <div class="lpu-card">
+            <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-shield-lock-fill me-2"></i>HeadOffice (Admin) Registration</span>
+                <span class="badge bg-danger">OTP Protected</span>
+            </div>
+            <div class="card-body p-4">
+                <div class="alert alert-warning small py-2 mb-3">
+                    <i class="bi bi-envelope-exclamation-fill me-1"></i>
+                    <strong>Owner Approval Required:</strong> Submitting this form sends a 6-digit OTP to
+                    <strong>{{ approval_email }}</strong>. The Admin account will only be created after you enter that OTP.
+                </div>
+
+                <form method="POST">
+                    {% csrf_token %}
+                    {% for field in form %}
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">{{ field.label }}</label>
+                            <input type="{{ field.field.widget.input_type|default:'text' }}"
+                                   name="{{ field.html_name }}"
+                                   value="{{ field.value|default:'' }}"
+                                   class="form-control"
+                                   {% if field.field.required %}required{% endif %}>
+                            {% if field.help_text %}
+                                <div class="form-text" style="font-size: 0.76rem;">{{ field.help_text }}</div>
+                            {% endif %}
+                            {% for error in field.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+
+                    <div class="d-grid gap-2 mt-3">
+                        <button type="submit" class="btn btn-lpu-orange py-2">
+                            <i class="bi bi-send-check me-1"></i> Send Approval OTP &amp; Continue
+                        </button>
+                        <a href="{% url 'register' %}" class="btn btn-outline-secondary btn-sm">
+                            Register as Student instead
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

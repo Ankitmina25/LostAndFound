@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+
+{% block title %}Edit Item #{{ item.id }} - LPU Admin{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <a href="{% url 'admin_item_list' %}" class="btn btn-outline-secondary btn-sm mb-3">
+            <i class="bi bi-arrow-left"></i> Back to Items List
+        </a>
+
+        <div class="card shadow-sm border-0 lpu-card">
+            <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-pencil-square me-2"></i> Edit Item #{{ item.id }}: {{ item.title }}</span>
+                <span class="badge {% if item.item_type == 'LOST' %}badge-lost{% else %}badge-found{% endif %}">{{ item.get_item_type_display }}</span>
+            </div>
+            <div class="card-body p-4">
+                {% if item.photo %}
+                    <div class="mb-3 text-center">
+                        <img src="{{ item.photo.url }}" alt="{{ item.title }}" style="max-height: 200px; border-radius: 8px; border: 1px solid #e5e7eb;">
+                        <p class="small text-muted mt-1">Current photo</p>
+                    </div>
+                {% endif %}
+
+                <form method="POST" enctype="multipart/form-data">
+                    {% csrf_token %}
+
+                    <div class="row g-3">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Item Type</label>
+                            {{ form.item_type }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Status</label>
+                            {{ form.status }}
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Title</label>
+                        {{ form.title }}
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Category</label>
+                            {{ form.category }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Location</label>
+                            {{ form.location }}
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Event Date</label>
+                        {{ form.event_date }}
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Description</label>
+                        {{ form.description }}
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Replace Photo (Optional)</label>
+                        {{ form.photo }}
+                        <input type="hidden" name="photo_base64" id="id_photo_base64">
+                        <div id="newPhotoPreviewContainer" class="mt-2 text-center" style="display: none;">
+                            <img id="newPhotoPreviewImg" src="" alt="New photo preview" style="max-height: 180px; border-radius: 8px; border: 2px solid #fed7aa;">
+                            <p class="small text-muted mt-1" id="newPhotoPreviewInfo"></p>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Reporter Name</label>
+                            {{ form.reporter_name }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Reporter Contact</label>
+                            {{ form.reporter_contact }}
+                        </div>
+                    </div>
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-lpu-orange btn-lg fw-bold">
+                            <i class="bi bi-check-circle me-1"></i> Save Changes
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const photoInput = document.getElementById("id_photo");
+        const photoBase64Input = document.getElementById("id_photo_base64");
+        const previewContainer = document.getElementById("newPhotoPreviewContainer");
+        const previewImg = document.getElementById("newPhotoPreviewImg");
+        const previewInfo = document.getElementById("newPhotoPreviewInfo");
+
+        if (photoInput && previewContainer) {
+            photoInput.addEventListener("change", function () {
+                if (photoInput.files && photoInput.files[0]) {
+                    const file = photoInput.files[0];
+                    const reader = new FileReader();
+                    reader.onload = function (e) {
+                        previewImg.src = e.target.result;
+                        if (photoBase64Input) photoBase64Input.value = "";
+                        previewInfo.textContent = "New photo ready: " + file.name + " (" + Math.round(file.size / 1024) + " KB)";
+                        previewContainer.style.display = "block";
+                    };
+                    reader.readAsDataURL(file);
+                } else {
+                    if (photoBase64Input) photoBase64Input.value = "";
+                    previewContainer.style.display = "none";
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}
+{% endblock %}

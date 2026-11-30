@@ -1,24 +1,100 @@
 {% extends 'base.html' %}
 
-{% block title %}Report Lost or Found Item{% endblock %}
+{% block title %}Report Lost or Found Item - LPU UMS{% endblock %}
+
+{% block extra_head %}
+<style>
+    .report-card {
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid #fed7aa !important;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+        background: #ffffff;
+    }
+    .report-card-header {
+        background: linear-gradient(135deg, #f26522 0%, #ea580c 100%);
+        color: #ffffff;
+        padding: 20px 26px;
+    }
+    .report-card-header h4 {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-weight: 800;
+        font-size: 1.35rem;
+        letter-spacing: -0.02em;
+    }
+    #reportForm .form-label {
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: #374151;
+        margin-bottom: 6px;
+        letter-spacing: -0.01em;
+    }
+    #reportForm .form-control,
+    #reportForm .form-select {
+        border-radius: 10px;
+        border: 1.5px solid #e5e7eb;
+        background-color: #fffdfb;
+        padding: 10px 14px;
+        font-size: 0.93rem;
+        color: #111827;
+        transition: all 0.15s ease;
+    }
+    #reportForm .form-control:focus,
+    #reportForm .form-select:focus {
+        border-color: #f26522;
+        background-color: #ffffff;
+        box-shadow: 0 0 0 3px rgba(242, 101, 34, 0.14);
+    }
+    #reportForm .form-text {
+        font-size: 0.78rem;
+    }
+    .report-section-divider {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 0.74rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #c2410c;
+        border-bottom: 1px solid #ffedd5;
+        padding-bottom: 5px;
+        margin: 18px 0 14px 0;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-lg-8">
-        <div class="card shadow-sm border-0 mb-4">
-            <div class="card-header bg-dark text-white py-3">
-                <div class="d-flex align-items-center justify-content-between">
+        <div class="card report-card border-0 mb-4">
+            <div class="report-card-header">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                     <div>
-                        <h4 class="fw-bold mb-0"><i class="bi bi-pencil-square text-warning"></i> Report Item</h4>
-                        <p class="small text-white-50 mb-0">Mobile-first reporting form (completable under 60 seconds)</p>
+                        <h4 class="mb-1"><i class="bi bi-pencil-square me-2"></i>Report Lost or Found Item</h4>
+                        <p class="small mb-0" style="color: rgba(255,255,255,0.88);">LPU Campus Form • Completable under 60 seconds</p>
                     </div>
-                    <span class="badge bg-warning text-dark px-3 py-2 fw-bold">Step 1 of 1</span>
+                    <span class="badge bg-white px-3 py-2 fw-bold rounded-pill shadow-sm" style="color: #ea580c; font-size: 0.78rem;">
+                        <i class="bi bi-lightning-charge-fill me-1"></i>Fast Submit
+                    </span>
                 </div>
             </div>
 
-            <div class="card-body p-4">
+            <div class="card-body p-4 p-md-4">
                 <form method="POST" enctype="multipart/form-data" id="reportForm">
                     {% csrf_token %}
+
+                    {% if form.errors %}
+                        <div class="alert alert-danger shadow-sm mb-3">
+                            <strong><i class="bi bi-exclamation-triangle-fill"></i> Please fix the errors below:</strong>
+                            <ul class="mb-0 small mt-1">
+                                {% for field, errors in form.errors.items %}
+                                    {% for error in errors %}
+                                        <li>{{ field|title }}: {{ error }}</li>
+                                    {% endfor %}
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    {% endif %}
 
                     <!-- Item Type: Lost vs Found -->
                     <div class="mb-3">
@@ -56,16 +132,41 @@
                         <label class="form-label fw-bold">Public Description</label>
                         {{ form.description }}
                         <div class="form-text text-danger">
-                            <i class="bi bi-shield-exclamation"></i> DO NOT write hidden markings, serial numbers or passwords here. Those belong in the private verification box below.
+                            <i class="bi bi-shield-exclamation"></i> DO NOT write hidden markings, serial numbers or
+                            passwords here. Those belong in the private verification box below.
                         </div>
                     </div>
 
-                    <!-- Photo Upload with auto EXIF stripping -->
+                    <!-- Photo Upload with Native File Picker + Live Instant Preview -->
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Photo Upload (Optional)</label>
+                        <label class="form-label fw-bold d-flex justify-content-between align-items-center">
+                            <span>Photo Upload (Optional)</span>
+                            <span class="badge bg-light text-muted border">JPG, PNG, WEBP</span>
+                        </label>
                         {{ form.photo }}
-                        <div class="form-text text-muted">
-                            <i class="bi bi-camera"></i> Photos are automatically stripped of GPS EXIF metadata before saving to preserve student privacy.
+                        <input type="hidden" name="photo_base64" id="id_photo_base64">
+                        {% if form.photo.errors %}
+                            <div class="text-danger small mt-1">
+                                {% for error in form.photo.errors %}
+                                    <div><i class="bi bi-x-circle me-1"></i>{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <!-- Live Selected Image Preview -->
+                        <div id="imagePreviewContainer" class="mt-2 p-3 rounded border text-center" style="display: none; background: #fff8f3; border-color: #fed7aa !important;">
+                            <p class="small fw-bold text-dark mb-2"><i class="bi bi-eye-fill text-warning me-1"></i> Selected Photo Preview:</p>
+                            <img id="imagePreviewImg" src="" alt="Selected item photo" style="max-height: 220px; max-width: 100%; object-fit: contain; border-radius: 8px; border: 2px solid #fed7aa; box-shadow: 0 4px 12px rgba(0,0,0,0.08);">
+                            <div class="mt-2 d-flex justify-content-center align-items-center gap-2">
+                                <span id="imagePreviewInfo" class="badge bg-dark"></span>
+                                <button type="button" id="btnRemoveImage" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size: 0.8rem;">
+                                    <i class="bi bi-x-circle"></i> Change / Remove
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="form-text text-muted mt-1">
+                            <i class="bi bi-camera"></i> Take or choose a photo of the item. It will be automatically saved and displayed across the campus board.
                         </div>
                     </div>
 
@@ -75,7 +176,8 @@
                             <i class="bi bi-lock-fill text-warning fs-5"></i>
                             <div>
                                 <h6 class="fw-bold mb-0 text-dark">Private Ownership Verification Setup</h6>
-                                <p class="small text-muted mb-0">These details will NEVER be visible to the public. Claimants must answer this question to prove ownership!</p>
+                                <p class="small text-muted mb-0">These details will NEVER be visible to the public.
+                                    Claimants must answer this question to prove ownership!</p>
                             </div>
                         </div>
 
@@ -86,7 +188,8 @@
                         </div>
 
                         <div class="mb-2">
-                            <label class="form-label small fw-bold text-dark">{{ form.verification_question.label }}</label>
+                            <label class="form-label small fw-bold text-dark">{{ form.verification_question.label
+                                }}</label>
                             {{ form.verification_question }}
                             <div class="form-text small">{{ form.verification_question.help_text }}</div>
                         </div>
@@ -105,14 +208,15 @@
                             {{ form.reporter_name }}
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Contact Phone or Campus Email <span class="text-danger">*</span></label>
+                            <label class="form-label fw-bold">Contact Phone or Campus Email <span
+                                    class="text-danger">*</span></label>
                             {{ form.reporter_contact }}
                         </div>
                     </div>
 
                     <div class="d-grid">
-                        <button type="submit" class="btn btn-warning btn-lg fw-bold shadow">
-                            <i class="bi bi-cloud-arrow-up-fill"></i> Submit Report Now
+                        <button type="submit" class="btn btn-lpu-orange btn-lg fw-bold shadow py-3">
+                            <i class="bi bi-cloud-arrow-up-fill me-1"></i> Submit Report to LPU Portal
                         </button>
                     </div>
                 </form>
@@ -124,7 +228,7 @@
 
 {% block extra_js %}
 <script>
-    document.addEventListener("DOMContentLoaded", function() {
+    document.addEventListener("DOMContentLoaded", function () {
         const itemTypeSelect = document.getElementById("id_item_type");
         const privateSection = document.getElementById("privateDetailsSection");
 
@@ -138,6 +242,75 @@
 
         itemTypeSelect.addEventListener('change', togglePrivateSection);
         togglePrivateSection(); // Initial check
+
+        // Live Photo Preview + Base64 Fallback + Drag-and-Drop / Clipboard Paste
+        const photoInput = document.getElementById("id_photo");
+        const photoBase64Input = document.getElementById("id_photo_base64");
+        const previewContainer = document.getElementById("imagePreviewContainer");
+        const previewImg = document.getElementById("imagePreviewImg");
+        const previewInfo = document.getElementById("imagePreviewInfo");
+        const removeBtn = document.getElementById("btnRemoveImage");
+
+        function handleSelectedPhoto(file, useBase64Fallback) {
+            if (!file) {
+                if (photoBase64Input) photoBase64Input.value = "";
+                previewContainer.style.display = "none";
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                previewImg.src = e.target.result;
+                // Only send base64 fallback when file isn't attached to <input type="file">
+                if (photoBase64Input) {
+                    photoBase64Input.value = useBase64Fallback ? e.target.result : "";
+                }
+                const sizeKb = Math.round(file.size / 1024);
+                previewInfo.textContent = (file.name || "pasted_image.jpg") + " (" + sizeKb + " KB)";
+                previewContainer.style.display = "block";
+            };
+            reader.readAsDataURL(file);
+        }
+
+        if (photoInput && previewContainer) {
+            photoInput.addEventListener("change", function () {
+                if (photoInput.files && photoInput.files[0]) {
+                    handleSelectedPhoto(photoInput.files[0], false);
+                } else {
+                    handleSelectedPhoto(null, false);
+                }
+            });
+
+            // Allow pasting an image (Cmd+V / Ctrl+V) anywhere on the form
+            document.addEventListener("paste", function (e) {
+                const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].type.indexOf("image") !== -1) {
+                        const file = items[i].getAsFile();
+                        if (file) {
+                            let attachedToInput = false;
+                            try {
+                                const dt = new DataTransfer();
+                                dt.items.add(file);
+                                photoInput.files = dt.files;
+                                attachedToInput = photoInput.files && photoInput.files.length > 0;
+                            } catch (_) {}
+                            handleSelectedPhoto(file, !attachedToInput);
+                            break;
+                        }
+                    }
+                }
+            });
+
+            if (removeBtn) {
+                removeBtn.addEventListener("click", function () {
+                    photoInput.value = "";
+                    if (photoBase64Input) photoBase64Input.value = "";
+                    previewImg.src = "";
+                    previewInfo.textContent = "";
+                    previewContainer.style.display = "none";
+                });
+            }
+        }
     });
 </script>
 {% endblock %}

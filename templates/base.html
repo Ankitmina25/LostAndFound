@@ -1,108 +1,413 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Campus Lost & Found System{% endblock %}</title>
+    <title>{% block title %}LPU UMS - Campus Lost & Found System{% endblock %}</title>
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <style>
         :root {
-            --primary-navy: #0f2b48;
-            --accent-blue: #1e6091;
-            --badge-lost: #d90429;
-            --badge-found: #2b9348;
+            --lpu-orange: #f26522;
+            --lpu-orange-dark: #d9531e;
+            --lpu-orange-light: #fff7ed;
+            --lpu-blue: #0284c7;
+            --lpu-navy: #0f172a;
+            --lpu-bg: #fcf9f6;
+            --badge-lost: #dc2626;
+            --badge-found: #16a34a;
         }
         body {
-            background-color: #f8f9fa;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--lpu-bg);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
+            color: #1f2937;
         }
-        .navbar-brand {
+        h1, h2, h3, h4, h5, h6, .navbar-brand {
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+            letter-spacing: -0.02em;
+        }
+
+        /* Top Announcement Ticker (Matching Screenshot 2) */
+        .lpu-top-ticker {
+            background: linear-gradient(90deg, #fef3c7 0%, #ffedd5 50%, #fef3c7 100%);
+            border-bottom: 1px solid #fed7aa;
+            padding: 7px 16px;
+            font-size: 0.85rem;
+            color: #9a3412;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .lpu-top-ticker a {
+            color: #c2410c;
+            text-decoration: underline;
             font-weight: 700;
-            letter-spacing: -0.5px;
         }
+
+        /* LPU UMS Main Navbar */
+        .ums-navbar {
+            background-color: #ffffff;
+            border-bottom: 2px solid #fed7aa;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            padding: 10px 0;
+        }
+        .navbar-brand img {
+            height: 40px;
+            width: auto;
+        }
+        .nav-link {
+            color: #374151 !important;
+            font-weight: 600;
+            font-size: 0.87rem;
+            padding: 7px 11px !important;
+            border-radius: 6px;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.15s ease;
+        }
+        .nav-link:hover, .nav-link.active {
+            color: var(--lpu-orange) !important;
+            background-color: var(--lpu-orange-light);
+        }
+
+        /* LPU User Profile Card in Navbar (Matching Screenshot 2) */
+        .lpu-user-profile-badge {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 4px 12px;
+            border-radius: 24px;
+            background: #fff8f3;
+            border: 1px solid #fed7aa;
+            text-decoration: none;
+            color: inherit;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .lpu-user-profile-badge:hover {
+            background: #ffedd5;
+        }
+        .user-avatar-circle {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background-color: var(--lpu-orange);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.85rem;
+            box-shadow: 0 2px 5px rgba(242, 101, 34, 0.3);
+        }
+        .user-info-text {
+            line-height: 1.15;
+            text-align: left;
+        }
+        .user-info-name {
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #1f2937;
+        }
+        .user-info-vid {
+            font-size: 0.72rem;
+            color: #6b7280;
+            font-weight: 500;
+        }
+
+        /* Redesigned Profile Dropdown Popup */
+        .lpu-profile-dropdown {
+            min-width: 265px;
+            padding: 0 0 8px 0;
+            border-radius: 14px;
+            border: 1px solid #fed7aa;
+            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.12);
+            overflow: hidden;
+            margin-top: 10px !important;
+        }
+        .lpu-profile-dropdown-header {
+            background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+            border-bottom: 1px solid #fed7aa;
+            padding: 14px 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 6px;
+        }
+        .lpu-dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            margin: 2px 8px;
+            width: calc(100% - 16px);
+            border-radius: 8px;
+            font-size: 0.87rem;
+            font-weight: 600;
+            color: #374151;
+            transition: all 0.15s ease;
+        }
+        .lpu-dropdown-item:hover {
+            background-color: #fff7ed;
+            color: #c2410c;
+        }
+        .lpu-dropdown-item.logout-item:hover {
+            background-color: #fef2f2;
+            color: #dc2626 !important;
+        }
+        .lpu-menu-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            flex-shrink: 0;
+        }
+
+        /* LPU Orange Action Button */
+        .btn-lpu-orange {
+            background-color: var(--lpu-orange);
+            color: #ffffff !important;
+            font-weight: 700;
+            border-radius: 20px;
+            padding: 7px 16px;
+            font-size: 0.85rem;
+            border: none;
+            white-space: nowrap;
+            flex-shrink: 0;
+            box-shadow: 0 2px 6px rgba(242, 101, 34, 0.3);
+            transition: all 0.2s ease;
+        }
+        .btn-lpu-orange:hover {
+            background-color: var(--lpu-orange-dark);
+            transform: translateY(-1px);
+        }
+
+        /* LPU Dashboard Cards & Styling */
+        .lpu-card {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            overflow: hidden;
+        }
+        .lpu-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+            border-color: #fed7aa;
+        }
+        .lpu-card-header-orange {
+            background: #fff8f3;
+            border-bottom: 1px solid #fed7aa;
+            font-weight: 700;
+            color: #9a3412;
+            padding: 12px 18px;
+        }
+
+        /* LPU Quick Pills Navigation (from screenshot 2) */
+        .lpu-pill {
+            background-color: var(--lpu-orange);
+            color: #fff;
+            padding: 6px 14px;
+            border-radius: 18px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 2px 5px rgba(242, 101, 34, 0.25);
+        }
+        .lpu-pill-blue {
+            background-color: #0284c7;
+            box-shadow: 0 2px 5px rgba(2, 132, 199, 0.25);
+        }
+        .lpu-pill:hover {
+            color: #fff;
+            filter: brightness(1.08);
+        }
+
         .badge-lost {
             background-color: var(--badge-lost);
             color: #fff;
+            font-weight: 700;
         }
         .badge-found {
             background-color: var(--badge-found);
             color: #fff;
+            font-weight: 700;
         }
-        .item-card {
-            transition: transform 0.15s ease, box-shadow 0.15s ease;
-            border-radius: 10px;
-            overflow: hidden;
-        }
-        .item-card:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 8px 16px rgba(0,0,0,0.08);
-        }
-        .security-badge {
-            background-color: #f3e8ff;
-            color: #6b21a8;
-            font-weight: 600;
-        }
+
+        /* Footer */
         footer {
             margin-top: auto;
-            border-top: 1px solid #e5e7eb;
-            background: #fff;
+            border-top: 2px solid #fed7aa;
+            background: #ffffff;
         }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
 <body>
 
+    <!-- Top Announcement Ticker (Matching Screenshot 2) -->
+    <div class="lpu-top-ticker">
+        <div class="container d-flex align-items-center justify-content-between">
+            <div>
+                <i class="bi bi-megaphone-fill text-warning me-1"></i>
+                <strong>LPU Campus Alert:</strong> Found items are placed in safe custody at Central Security Desk (Block 30).
+            </div>
+            <div class="d-none d-md-block">
+                <span>Security Helpline: <strong>01824-517000 / Ext. 222</strong> | UniMall Helpdesk</span>
+            </div>
+        </div>
+    </div>
+
     <!-- Main Navigation Bar -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top shadow-sm">
+    <nav class="navbar navbar-expand-lg ums-navbar sticky-top">
         <div class="container">
-            <a class="navbar-brand text-white d-flex align-items-center gap-2" href="{% url 'board' %}">
-                <i class="bi bi-box-seam text-warning"></i> Campus Lost & Found
+            <!-- Brand Logo -->
+            <a class="navbar-brand d-flex align-items-center gap-2 text-decoration-none" href="{% url 'board' %}">
+                <img src="{% static 'images/lpu_logo.png' %}" alt="LPU Logo" style="height: 40px; width: 40px; object-fit: contain;">
+                <span class="fw-bold text-dark" style="font-size: 1.05rem; letter-spacing: -0.3px;">
+                    <span style="color: #f26522;">UMS</span> Lost &amp; Found
+                </span>
             </a>
+
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
                 <span class="navbar-toggler-icon"></span>
             </button>
+
             <div class="collapse navbar-collapse" id="navMenu">
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-2 align-items-lg-center gap-1">
                     <li class="nav-item">
-                        <a class="nav-link text-white-50" href="{% url 'board' %}"><i class="bi bi-grid-3x3-gap"></i> Public Board</a>
+                        <a class="nav-link {% if request.resolver_match.url_name == 'board' %}active{% endif %}" href="{% url 'board' %}">
+                            <i class="bi bi-grid-3x3-gap-fill text-warning"></i> Notice Board
+                        </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white-50" href="{% url 'analytics' %}"><i class="bi bi-graph-up"></i> Analytics</a>
+                        <a class="nav-link {% if request.resolver_match.url_name == 'analytics' %}active{% endif %}" href="{% url 'analytics' %}">
+                            <i class="bi bi-graph-up text-primary"></i> Analytics
+                        </a>
                     </li>
-                    {% if user.is_staff %}
+                    {% if user.is_staff or user.is_superuser %}
                     <li class="nav-item">
-                        <a class="nav-link text-warning fw-semibold" href="{% url 'security_dashboard' %}">
-                            <i class="bi bi-shield-check"></i> Security Custody & Claims
+                        <a class="nav-link text-danger fw-bold {% if request.resolver_match.url_name == 'security_dashboard' %}active{% endif %}" href="{% url 'security_dashboard' %}">
+                            <i class="bi bi-shield-check text-danger"></i> Custody Desk
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link text-success fw-bold {% if 'admin_' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'admin_dashboard' %}">
+                            <i class="bi bi-gear-fill text-success"></i> Admin CRUD
                         </a>
                     </li>
                     {% endif %}
                 </ul>
 
-                <div class="d-flex align-items-center gap-2">
-                    <a href="{% url 'report_item' %}" class="btn btn-warning btn-sm fw-bold">
-                        <i class="bi bi-plus-circle"></i> Report Item (<60s)
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <!-- Report Item Button -->
+                    <a href="{% url 'report_item' %}" class="btn btn-lpu-orange">
+                        <i class="bi bi-plus-circle me-1"></i> Report (<60s)
                     </a>
 
                     {% if user.is_authenticated %}
+                        <!-- User Profile Card (Matching Screenshot 2: Ankit Meena, VID: 12403922) -->
                         <div class="dropdown">
-                            <button class="btn btn-outline-light btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
-                                <i class="bi bi-person-circle"></i> {{ user.username }}
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-end">
-                                <li><a class="dropdown-item" href="{% url 'my_items' %}">My Reports & Claims</a></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item text-danger" href="{% url 'logout' %}">Log Out</a></li>
+                            <div class="lpu-user-profile-badge dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                                <div class="user-avatar-circle">
+                                    {{ user.username|slice:":1"|upper }}
+                                </div>
+                                <div class="user-info-text d-none d-sm-block">
+                                    <div class="user-info-name">{{ user.get_full_name|default:user.username }}</div>
+                                    <div class="user-info-vid">
+                                        {% if user.is_staff or user.is_superuser %}HeadOffice (Admin){% else %}Student{% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            <ul class="dropdown-menu dropdown-menu-end lpu-profile-dropdown">
+                                <li class="lpu-profile-dropdown-header">
+                                    <div class="user-avatar-circle" style="width: 40px; height: 40px; font-size: 1rem; flex-shrink: 0;">
+                                        {{ user.username|slice:":1"|upper }}
+                                    </div>
+                                    <div style="min-width: 0;">
+                                        <div class="fw-bold text-dark text-truncate" style="font-size: 0.95rem;">
+                                            {{ user.get_full_name|default:user.username }}
+                                        </div>
+                                        {% if user.email %}
+                                        <div class="text-muted text-truncate" style="font-size: 0.74rem;">{{ user.email }}</div>
+                                        {% endif %}
+                                        <span class="badge mt-1" style="background-color: #f26522; font-size: 0.68rem;">
+                                            {% if user.is_staff or user.is_superuser %}HeadOffice (Admin){% else %}Student{% endif %}
+                                        </span>
+                                    </div>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item lpu-dropdown-item" href="{% url 'my_items' %}">
+                                        <span class="lpu-menu-icon bg-primary-subtle text-primary">
+                                            <i class="bi bi-person-lines-fill"></i>
+                                        </span>
+                                        <span>My Reports &amp; Claims</span>
+                                    </a>
+                                </li>
+                                {% if user.is_staff or user.is_superuser %}
+                                <li>
+                                    <a class="dropdown-item lpu-dropdown-item" href="{% url 'security_dashboard' %}">
+                                        <span class="lpu-menu-icon bg-warning-subtle text-warning-emphasis">
+                                            <i class="bi bi-shield-shaded"></i>
+                                        </span>
+                                        <span>HeadOffice Custody Portal</span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item lpu-dropdown-item" href="{% url 'admin_dashboard' %}">
+                                        <span class="lpu-menu-icon bg-success-subtle text-success">
+                                            <i class="bi bi-gear-fill"></i>
+                                        </span>
+                                        <span>Admin CRUD Panel</span>
+                                    </a>
+                                </li>
+                                {% endif %}
+                                {% if not user.is_staff and not user.is_superuser %}
+                                <li>
+                                    <a class="dropdown-item lpu-dropdown-item text-danger" href="{% url 'delete_account' %}">
+                                        <span class="lpu-menu-icon bg-danger-subtle text-danger">
+                                            <i class="bi bi-trash3-fill"></i>
+                                        </span>
+                                        <span>Delete Account</span>
+                                    </a>
+                                </li>
+                                {% endif %}
+                                <li><hr class="dropdown-divider my-2 mx-3"></li>
+                                <li>
+                                    <a class="dropdown-item lpu-dropdown-item logout-item text-danger" href="{% url 'logout' %}">
+                                        <span class="lpu-menu-icon bg-danger-subtle text-danger">
+                                            <i class="bi bi-box-arrow-right"></i>
+                                        </span>
+                                        <span>Log Out</span>
+                                    </a>
+                                </li>
                             </ul>
                         </div>
                     {% else %}
-                        <a href="{% url 'login' %}" class="btn btn-outline-light btn-sm">Login</a>
-                        <a href="{% url 'register' %}" class="btn btn-primary btn-sm">Sign Up</a>
+                        <a href="{% url 'login' %}" class="btn btn-outline-dark btn-sm px-3 fw-bold rounded-pill">Login</a>
+                        <a href="{% url 'register' %}" class="btn btn-lpu-orange btn-sm">Sign Up</a>
                     {% endif %}
                 </div>
             </div>
@@ -114,7 +419,7 @@
         {% if messages %}
             {% for message in messages %}
                 <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
-                    {{ message }}
+                    <i class="bi bi-info-circle-fill me-1"></i> {{ message }}
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             {% endfor %}
@@ -127,10 +432,20 @@
     </main>
 
     <!-- Footer -->
-    <footer class="py-3 mt-4 text-center text-muted small">
+    <footer class="py-4 mt-5 text-center text-muted small">
         <div class="container">
-            <p class="mb-1"><strong>Campus Lost & Found System</strong> • Verified Handover & Auditable Custody Chain</p>
-            <p class="mb-0 text-secondary">CSE EduRev Project List • Python + Django + MySQL</p>
+            <div class="d-flex flex-wrap justify-content-center align-items-center gap-3 mb-2 font-weight-bold">
+                <span class="text-dark fw-bold">Lovely Professional University (LPU), Punjab</span>
+                <span>•</span>
+                <span>University Management System (UMS)</span>
+                <span>•</span>
+                <span>Division of Student Affairs (DSA)</span>
+                <span>•</span>
+                <span>Campus Security Office</span>
+            </div>
+            <p class="mb-0 text-secondary">
+                Campus Lost &amp; Found Portal • Supervised Handover Protocol &amp; Auditable Custody Chain
+            </p>
         </div>
     </footer>
 

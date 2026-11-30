@@ -1,6 +1,7 @@
 import re
 from datetime import timedelta
 from .models import Item, MatchSuggestion
+from .notifications import send_match_notification_to_lost_reporter
 
 
 def tokenize(text):
@@ -107,5 +108,12 @@ def find_and_save_matches_for_item(item):
     if matches_created:
         item.status = 'MATCH_SUGGESTED'
         item.save(update_fields=['status'])
+
+        # Notify the LOST item reporter by email when a new match is found
+        for match in matches_created:
+            try:
+                send_match_notification_to_lost_reporter(match)
+            except Exception:
+                pass  # Never block item save due to email failure
 
     return matches_created

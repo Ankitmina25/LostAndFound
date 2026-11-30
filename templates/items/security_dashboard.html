@@ -1,16 +1,32 @@
 {% extends 'base.html' %}
 
-{% block title %}Security & Custody Dashboard{% endblock %}
+{% block title %}Security & Custody Dashboard - LPU UMS{% endblock %}
+
+{% block extra_head %}
+<style>
+    #securityTabs .nav-link.active {
+        background-color: var(--lpu-orange) !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 6px rgba(242, 101, 34, 0.3);
+    }
+    #securityTabs .nav-link {
+        color: #4b5563;
+        font-weight: 600;
+        border-radius: 20px;
+        padding: 8px 18px;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="row mb-4">
     <div class="col-12">
         <div class="d-flex justify-content-between align-items-center">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-shield-shaded text-danger"></i> Security & Custody Management</h3>
-                <p class="text-muted mb-0">Supervise item claims, verify ownership challenges, execute handovers, and manage ageing disposal.</p>
+                <h3 class="fw-bold mb-1 text-dark"><i class="bi bi-shield-shaded text-danger me-1"></i> LPU Security &amp; Custody Management</h3>
+                <p class="text-muted small mb-0">Central Security Desk (Block 30) • Supervise item claims, verify ownership challenges, execute handovers, and manage ageing disposal.</p>
             </div>
-            <span class="badge bg-danger-subtle text-danger border border-danger px-3 py-2 fs-6">
+            <span class="badge bg-danger text-white px-3 py-2 fs-6 rounded-pill">
                 Security Officer Portal
             </span>
         </div>
@@ -64,8 +80,19 @@
                                 <tr>
                                     <td>#{{ claim.id }}</td>
                                     <td>
-                                        <strong>{{ claim.item.title }}</strong><br>
-                                        <small class="text-muted">{{ claim.item.location }}</small>
+                                        <div class="d-flex align-items-center gap-2">
+                                            {% if claim.item.photo %}
+                                                <img src="{{ claim.item.photo.url }}" alt="" style="width: 38px; height: 38px; object-fit: cover; border-radius: 6px; border: 1px solid #fed7aa; flex-shrink: 0;">
+                                            {% else %}
+                                                <div style="width: 38px; height: 38px; border-radius: 6px; background: #f1f5f9; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                                    <i class="bi bi-image text-muted"></i>
+                                                </div>
+                                            {% endif %}
+                                            <div>
+                                                <strong>{{ claim.item.title }}</strong><br>
+                                                <small class="text-muted">{{ claim.item.location }}</small>
+                                            </div>
+                                        </div>
                                     </td>
                                     <td>
                                         <strong>{{ claim.claimant_name }}</strong><br>
@@ -123,6 +150,7 @@
                         <thead class="table-light">
                             <tr>
                                 <th>Item ID</th>
+                                <th style="width: 50px;">Photo</th>
                                 <th>Item Title</th>
                                 <th>Category</th>
                                 <th>Campus Location</th>
@@ -135,6 +163,15 @@
                             {% for item in custody_items %}
                                 <tr>
                                     <td>#{{ item.id }}</td>
+                                    <td>
+                                        {% if item.photo %}
+                                            <img src="{{ item.photo.url }}" alt="" style="width: 38px; height: 38px; object-fit: cover; border-radius: 6px; border: 1px solid #fed7aa;">
+                                        {% else %}
+                                            <div style="width: 38px; height: 38px; border-radius: 6px; background: #f1f5f9; display: flex; align-items: center; justify-content: center;">
+                                                <i class="bi bi-image text-muted"></i>
+                                            </div>
+                                        {% endif %}
+                                    </td>
                                     <td><strong>{{ item.title }}</strong></td>
                                     <td>{{ item.category.name }}</td>
                                     <td>{{ item.location }}</td>
@@ -146,7 +183,7 @@
                                 </tr>
                             {% empty %}
                                 <tr>
-                                    <td colspan="7" class="text-center py-4 text-muted">No items currently in custody.</td>
+                                    <td colspan="8" class="text-center py-4 text-muted">No items currently in custody.</td>
                                 </tr>
                             {% endfor %}
                         </tbody>
@@ -171,6 +208,7 @@
                         <thead class="table-light">
                             <tr>
                                 <th>Item ID</th>
+                                <th style="width: 50px;">Photo</th>
                                 <th>Title</th>
                                 <th>Category</th>
                                 <th>Reported Date</th>
@@ -182,6 +220,15 @@
                             {% for item in aged_items %}
                                 <tr>
                                     <td>#{{ item.id }}</td>
+                                    <td>
+                                        {% if item.photo %}
+                                            <img src="{{ item.photo.url }}" alt="" style="width: 38px; height: 38px; object-fit: cover; border-radius: 6px; border: 1px solid #fed7aa;">
+                                        {% else %}
+                                            <div style="width: 38px; height: 38px; border-radius: 6px; background: #f1f5f9; display: flex; align-items: center; justify-content: center;">
+                                                <i class="bi bi-image text-muted"></i>
+                                            </div>
+                                        {% endif %}
+                                    </td>
                                     <td><strong>{{ item.title }}</strong></td>
                                     <td>{{ item.category.name }}</td>
                                     <td>{{ item.event_date }}</td>
@@ -194,7 +241,7 @@
                                 </tr>
                             {% empty %}
                                 <tr>
-                                    <td colspan="6" class="text-center py-4 text-muted">No aged unclaimed items in the disposal queue.</td>
+                                    <td colspan="7" class="text-center py-4 text-muted">No aged unclaimed items in the disposal queue.</td>
                                 </tr>
                             {% endfor %}
                         </tbody>

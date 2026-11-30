@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand
-from django.contrib.auth.models import User, Group
+from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import timedelta
 from items.models import (
@@ -15,26 +15,18 @@ class Command(BaseCommand):
     def handle(self, *args, **kwargs):
         self.stdout.write("Seeding sample data for Campus Lost & Found...")
 
-        # 1. Create User Roles & Demo Accounts
-        security_group, _ = Group.objects.get_or_create(name='Security')
-
-        # Admin User
+        # 1. Create User Roles & Demo Accounts (2 Roles: HeadOffice Admin & Student)
+        # HeadOffice (Admin)
         admin_user, _ = User.objects.get_or_create(username='admin', defaults={'email': 'admin@campus.edu', 'is_staff': True, 'is_superuser': True})
         admin_user.set_password('admin123')
         admin_user.save()
-
-        # Security Officer
-        security_user, _ = User.objects.get_or_create(username='security_guard', defaults={'email': 'guard@campus.edu', 'is_staff': True})
-        security_user.set_password('guard123')
-        security_user.groups.add(security_group)
-        security_user.save()
 
         # Student User
         student_user, _ = User.objects.get_or_create(username='rahul_sharma', defaults={'email': 'rahul@student.campus.edu'})
         student_user.set_password('student123')
         student_user.save()
 
-        self.stdout.write("Created demo accounts: admin, security_guard, rahul_sharma")
+        self.stdout.write("Created demo accounts: admin (HeadOffice Admin), rahul_sharma (Student)")
 
         # 2. Categories
         categories_data = [
@@ -89,8 +81,8 @@ class Command(BaseCommand):
             CustodyRecord.objects.create(
                 item=found_laptop,
                 custody_location="Central Library Security Desk Lockbox",
-                officer_name="Officer Singh",
-                officer_user=security_user,
+                officer_name="HeadOffice Admin",
+                officer_user=admin_user,
                 action_note="Item logged in custody"
             )
 
