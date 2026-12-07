@@ -469,7 +469,9 @@
                         <!-- Submit Button -->
                         <button type="submit" class="btn-lpu-login">Login</button>
 
-                        {% include 'items/_firebase_oauth_button.html' %}
+                        <div id="googleLoginContainer" {% if selected_role == 'admin' %}style="display: none;"{% endif %}>
+                            {% include 'items/_firebase_oauth_button.html' %}
+                        </div>
 
                         <a href="{% url 'password_reset' %}" class="forgot-link">
                             Forgot your password?
@@ -525,8 +527,12 @@
             const userInput = document.getElementById('usernameInput');
             const passInput = document.getElementById('passwordInput');
             const roleInput = document.getElementById('loginRoleInput');
+            const googleContainer = document.getElementById('googleLoginContainer');
             if (roleInput) {
                 roleInput.value = role;
+            }
+            if (googleContainer) {
+                googleContainer.style.display = (role === 'admin') ? 'none' : 'block';
             }
             if (role === 'admin') {
                 userInput.value = 'admin';

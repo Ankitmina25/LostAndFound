@@ -182,22 +182,30 @@
                         </div>
 
                         <div class="mb-2">
-                            <label class="form-label small fw-bold text-dark">{{ form.secret_detail.label }}</label>
+                            <label class="form-label small fw-bold text-dark">{{ form.secret_detail.label }} <span class="text-danger">*</span></label>
                             {{ form.secret_detail }}
                             <div class="form-text small">{{ form.secret_detail.help_text }}</div>
+                            {% if form.secret_detail.errors %}
+                                <div class="text-danger small mt-1">{{ form.secret_detail.errors|striptags }}</div>
+                            {% endif %}
                         </div>
 
                         <div class="mb-2">
-                            <label class="form-label small fw-bold text-dark">{{ form.verification_question.label
-                                }}</label>
+                            <label class="form-label small fw-bold text-dark">{{ form.verification_question.label }} <span class="text-danger">*</span></label>
                             {{ form.verification_question }}
                             <div class="form-text small">{{ form.verification_question.help_text }}</div>
+                            {% if form.verification_question.errors %}
+                                <div class="text-danger small mt-1">{{ form.verification_question.errors|striptags }}</div>
+                            {% endif %}
                         </div>
 
                         <div class="mb-0">
-                            <label class="form-label small fw-bold text-dark">{{ form.expected_answer.label }}</label>
+                            <label class="form-label small fw-bold text-dark">{{ form.expected_answer.label }} <span class="text-danger">*</span></label>
                             {{ form.expected_answer }}
                             <div class="form-text small">{{ form.expected_answer.help_text }}</div>
+                            {% if form.expected_answer.errors %}
+                                <div class="text-danger small mt-1">{{ form.expected_answer.errors|striptags }}</div>
+                            {% endif %}
                         </div>
                     </div>
 
@@ -208,9 +216,12 @@
                             {{ form.reporter_name }}
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Contact Phone or Campus Email <span
+                            <label class="form-label fw-bold">Contact Email <span
                                     class="text-danger">*</span></label>
                             {{ form.reporter_contact }}
+                            {% if form.reporter_contact.errors %}
+                                <div class="text-danger small mt-1">{{ form.reporter_contact.errors|striptags }}</div>
+                            {% endif %}
                         </div>
                     </div>
 
@@ -231,13 +242,18 @@
     document.addEventListener("DOMContentLoaded", function () {
         const itemTypeSelect = document.getElementById("id_item_type");
         const privateSection = document.getElementById("privateDetailsSection");
+        const privateInputs = [
+            document.getElementById("id_secret_detail"),
+            document.getElementById("id_verification_question"),
+            document.getElementById("id_expected_answer")
+        ];
 
         function togglePrivateSection() {
-            if (itemTypeSelect.value === 'FOUND') {
-                privateSection.style.display = 'block';
-            } else {
-                privateSection.style.display = 'none';
-            }
+            const isFound = itemTypeSelect.value === 'FOUND';
+            privateSection.style.display = isFound ? 'block' : 'none';
+            privateInputs.forEach(function (inp) {
+                if (inp) inp.required = isFound;
+            });
         }
 
         itemTypeSelect.addEventListener('change', togglePrivateSection);

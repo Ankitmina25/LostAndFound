@@ -129,14 +129,28 @@
                         </div>
                         <div class="d-flex justify-content-between align-items-center">
                             <span><i class="bi bi-calendar3 me-1"></i> {{ item.event_date }}</span>
-                            <span class="badge bg-light text-secondary border">{{ item.get_status_display }}</span>
+                            {% if item.status == 'HANDED_OVER' %}
+                                <span class="badge bg-success text-white"><i class="bi bi-check-circle-fill me-1"></i>Claimed</span>
+                            {% elif item.status == 'CLAIM_APPROVED' %}
+                                <span class="badge bg-info text-dark"><i class="bi bi-patch-check-fill me-1"></i>Claimed (Approved)</span>
+                            {% elif item.status == 'CLAIM_PENDING' %}
+                                <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Claimed (Pending)</span>
+                            {% else %}
+                                <span class="badge bg-light text-secondary border">{{ item.get_status_display }}</span>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
 
                 <div class="card-footer bg-white border-0 pt-0 pb-3 px-3">
-                    <a href="{% url 'item_detail' item.id %}" class="btn btn-outline-dark btn-sm w-100 fw-semibold">
-                        View Details {% if item.item_type == 'FOUND' %}&amp; Claim{% endif %}
+                    <a href="{% url 'item_detail' item.id %}" class="btn {% if item.status in 'CLAIM_PENDING,CLAIM_APPROVED,HANDED_OVER' %}btn-outline-secondary{% else %}btn-outline-dark{% endif %} btn-sm w-100 fw-semibold">
+                        {% if item.item_type == 'FOUND' and item.status in 'REPORTED,MATCH_SUGGESTED' %}
+                            View Details &amp; Claim
+                        {% elif item.status in 'CLAIM_PENDING,CLAIM_APPROVED,HANDED_OVER' %}
+                            View Details (Claimed)
+                        {% else %}
+                            View Details
+                        {% endif %}
                     </a>
                 </div>
             </div>

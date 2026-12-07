@@ -1,6 +1,7 @@
 from django.urls import path
 from django.contrib.auth import views as auth_views
 from . import views
+from .forms import CampusPasswordResetForm
 
 urlpatterns = [
     # Public Notice Board & Search
@@ -30,6 +31,7 @@ urlpatterns = [
     path('logout/', views.logout_view, name='logout'),
     path('account/delete/', views.delete_account_view, name='delete_account'),
     path('register/', views.register_view, name='register'),
+    path('register/verify/', views.student_register_verify_view, name='student_register_verify'),
     path('register/admin/', views.admin_register_view, name='admin_register'),
     path('register/admin/verify/', views.admin_register_verify_view, name='admin_register_verify'),
     path('auth/firebase/', views.firebase_login_view, name='firebase_login'),
@@ -39,6 +41,7 @@ urlpatterns = [
         template_name='items/auth/password_reset_form.html',
         email_template_name='items/auth/password_reset_email.txt',
         subject_template_name='items/auth/password_reset_subject.txt',
+        form_class=CampusPasswordResetForm,
     ), name='password_reset'),
     path('forgot-password/done/', auth_views.PasswordResetDoneView.as_view(
         template_name='items/auth/password_reset_done.html',
@@ -56,6 +59,11 @@ urlpatterns = [
 
     # --- Admin CRUD Operations ---
     path('manage/', views.admin_dashboard_view, name='admin_dashboard'),
+
+    # Student Registration Requests (Admin Approval)
+    path('manage/student-requests/', views.student_request_list_view, name='admin_student_request_list'),
+    path('manage/student-requests/<int:pk>/approve/', views.student_request_approve_view, name='admin_student_request_approve'),
+    path('manage/student-requests/<int:pk>/reject/', views.student_request_reject_view, name='admin_student_request_reject'),
 
     # Category CRUD
     path('manage/categories/', views.category_list_view, name='admin_category_list'),

@@ -68,6 +68,7 @@ def get_or_create_user_from_firebase(decoded_token):
         raise ValueError("Firebase token does not contain an email or user ID.")
 
     user = None
+    created = False
     if email:
         user = User.objects.filter(email__iexact=email).first()
 
@@ -82,8 +83,10 @@ def get_or_create_user_from_firebase(decoded_token):
         user = User.objects.create_user(
             username=username,
             email=email,
+            is_active=False,  # Requires Admin approval just like manual registration
         )
         user.set_unusable_password()
+        created = True
 
     # Sync Google profile full name onto the user so UI shows their real Google name
     if full_name:
@@ -91,7 +94,7 @@ def get_or_create_user_from_firebase(decoded_token):
         user.first_name = parts[0][:30]
         user.last_name = parts[1][:150] if len(parts) > 1 else ''
         user.save()
-    elif user.pk is None:
+    elif user.pk is None or created:
         user.save()
 
-    return user
+    return user, created

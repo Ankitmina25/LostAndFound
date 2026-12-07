@@ -8,10 +8,10 @@ from django.core.files.base import ContentFile
 from django.core.mail import send_mail
 from django.contrib.auth.hashers import make_password
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib import messages
 from django.contrib.auth import login, logout, authenticate
 from django.contrib.auth.models import User
-from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.http import JsonResponse
 from django.utils import timezone
@@ -20,7 +20,7 @@ from django.db.models import Count, Q
 from .models import (
     Item, ItemCategory, Location, PrivateDetail,
     MatchSuggestion, Claim, VerificationChallenge,
-    CustodyRecord, Handover, DisposalRecord, AuditEntry
+    CustodyRecord, AuditEntry, StudentRegistrationRequest
 )
 from .forms import (
     ItemReportForm, ClaimForm, HandoverForm, DisposalForm,
@@ -158,6 +158,7 @@ def item_detail_view(request, item_id):
     return render(request, 'items/item_detail.html', context)
 
 
+@login_required
 def report_item_view(request):
     """
     Mobile-first item reporting flow (completable under 60s).
@@ -409,6 +410,7 @@ def evaluate_claim_view(request, claim_id, decision):
         messages.warning(request, f"Claim #{claim.id} rejected.")
 
     claim.save()
+    invalidate_board_cache()
     return redirect('security_dashboard')
 
 
@@ -641,12 +643,28 @@ def login_view(request):
                     request,
                     "Access denied: This account is a Student account, not a HeadOffice (Admin) account."
                 )
+            elif selected_role == 'student' and is_admin(user):
+                messages.error(
+                    request,
+                    "Access denied: This account is a HeadOffice (Admin) account. Please select 'HeadOffice (Admin)' to log in."
+                )
             else:
                 login(request, user)
                 messages.success(request, f"Welcome back, {user.username}!")
                 return redirect('board')
         else:
-            messages.error(request, "Invalid email/username or password.")
+            candidate = User.objects.filter(
+                Q(username=identifier) | Q(email__iexact=identifier)
+            ).first()
+            if candidate and not candidate.is_active and candidate.check_password(password):
+                req_obj = getattr(candidate, 'student_request', None)
+                if req_obj and req_obj.status == 'REJECTED':
+                    reason_text = req_obj.rejection_reason or "No reason provided."
+                    messages.error(request, f"Your registration request was disapproved by Admin. Reason: {reason_text}")
+                else:
+                    messages.warning(request, "Your account is pending HeadOffice Admin approval. You will receive an email once approved.")
+            else:
+                messages.error(request, "Invalid email/username or password.")
     context = {
         **_get_firebase_context(),
         'selected_role': selected_role,
@@ -675,8 +693,11 @@ def delete_account_view(request):
         AuditEntry.objects.create(
             action=f"Student account deleted: {username}",
             performed_by=None,
-            details=f"User {username} ({email}) permanently deleted their own account."
+            details=f"User {username} ({email}) permanently deleted their account and associated items/claims."
         )
+        Claim.objects.filter(claimant_user=user).delete()
+        Item.objects.filter(reporter_user=user).delete()
+        invalidate_board_cache()
         logout(request)
         user.delete()
         messages.info(request, "Your account has been permanently deleted.")
@@ -685,19 +706,178 @@ def delete_account_view(request):
     return render(request, 'items/delete_account.html')
 
 
+def _student_reg_status(user_obj):
+    """Return 'PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', or None for a User."""
+    if not user_obj:
+        return None
+    req_obj = getattr(user_obj, 'student_request', None)
+    if req_obj:
+        return req_obj.status
+    return 'ACTIVE' if user_obj.is_active else None
+
+
 def register_view(request):
-    """Simple user registration for students with email & Google OAuth support"""
+    """
+    Step 1 of Student Registration:
+    - Blocks duplicate submission if a PENDING request already exists for the username/email.
+    - Allows a previously DISAPPROVED (REJECTED) student to re-apply with the same email/username.
+    - Sends a 6-digit OTP to the student's email and opens an OTP verification popup.
+    - User & StudentRegistrationRequest are ONLY created after the OTP is verified.
+    """
+    show_otp_modal = bool(request.GET.get('verify') and request.session.get('pending_student_reg'))
+
     if request.method == 'POST':
-        form = StudentRegisterForm(request.POST)
-        if form.is_valid():
-            user = form.save()
-            login(request, user)
-            messages.success(request, "Account created successfully!")
-            return redirect('board')
+        username = (request.POST.get('username') or '').strip()
+        email = (request.POST.get('email') or '').strip().lower()
+
+        by_user = User.objects.filter(username__iexact=username).select_related('student_request').first() if username else None
+        by_email = User.objects.filter(email__iexact=email).select_related('student_request').first() if email else None
+
+        user_status = _student_reg_status(by_user)
+        email_status = _student_reg_status(by_email)
+
+        if user_status == 'PENDING' or email_status == 'PENDING':
+            form = StudentRegisterForm(request.POST)
+            form.add_error(
+                None,
+                "A registration request for this username or email is already pending Admin approval. Please wait for the result."
+            )
+        else:
+            rejected_instance = None
+            if by_user and by_email:
+                if by_user.pk == by_email.pk and user_status == 'REJECTED':
+                    rejected_instance = by_user
+            elif by_user and not by_email and user_status == 'REJECTED':
+                rejected_instance = by_user
+            elif by_email and not by_user and email_status == 'REJECTED':
+                rejected_instance = by_email
+
+            form = StudentRegisterForm(request.POST, instance=rejected_instance)
+            if form.is_valid():
+                clean_username = form.cleaned_data['username']
+                clean_email = form.cleaned_data['email']
+                password_hash = make_password(form.cleaned_data['password1'])
+                otp = f"{random.randint(100000, 999999)}"
+
+                request.session['pending_student_reg'] = {
+                    'username': clean_username,
+                    'email': clean_email,
+                    'password_hash': password_hash,
+                    'rejected_user_id': rejected_instance.pk if rejected_instance else None,
+                    'otp': otp,
+                    'expires_at': (timezone.now() + timedelta(minutes=10)).timestamp(),
+                    'attempts': 0,
+                }
+
+                try:
+                    send_mail(
+                        subject=f"[LPU Lost & Found] Student Email Verification OTP: {otp}",
+                        message=(
+                            f"Hello {clean_username},\n\n"
+                            f"Your 6-digit OTP to verify your email for Student Registration is:\n\n"
+                            f"  OTP: {otp}\n\n"
+                            f"(Valid for 10 minutes. Enter this OTP in the popup to send your request to HeadOffice Admin.)\n\n"
+                            f"- LPU Campus Lost & Found Portal"
+                        ),
+                        from_email=settings.DEFAULT_FROM_EMAIL,
+                        recipient_list=[clean_email],
+                        fail_silently=False,
+                    )
+                    messages.info(request, f"A 6-digit OTP has been sent to {clean_email}. Enter it in the popup to complete your registration request.")
+                    return redirect(f"{reverse('register')}?verify=1")
+                except Exception as e:
+                    request.session.pop('pending_student_reg', None)
+                    form.add_error(None, f"Could not send OTP email to {clean_email}: {e}")
     else:
+        if request.GET.get('cancel'):
+            request.session.pop('pending_student_reg', None)
+            show_otp_modal = False
         form = StudentRegisterForm()
-    context = {'form': form, **_get_firebase_context()}
+
+    pending = request.session.get('pending_student_reg') if show_otp_modal else None
+    context = {
+        'form': form,
+        'show_otp_modal': show_otp_modal,
+        'pending_email': pending.get('email') if pending else '',
+        **_get_firebase_context(),
+    }
     return render(request, 'items/register.html', context)
+
+
+def student_register_verify_view(request):
+    """
+    Step 2 of Student Registration:
+    Verifies the 6-digit OTP emailed to the student.
+    Only creates/updates the inactive User + StudentRegistrationRequest (PENDING) on valid OTP.
+    """
+    pending = request.session.get('pending_student_reg')
+    if not pending:
+        messages.warning(request, "No pending Student registration found. Please fill the form first.")
+        return redirect('register')
+
+    if timezone.now().timestamp() > pending.get('expires_at', 0):
+        request.session.pop('pending_student_reg', None)
+        messages.error(request, "Verification OTP has expired. Please register again.")
+        return redirect('register')
+
+    if request.method == 'POST':
+        entered_otp = (request.POST.get('otp') or '').strip()
+        if entered_otp == pending.get('otp'):
+            rejected_id = pending.get('rejected_user_id')
+            if rejected_id:
+                user = User.objects.filter(pk=rejected_id).first()
+                if user is None:
+                    user = User(username=pending['username'], email=pending['email'])
+                else:
+                    user.username = pending['username']
+                    user.email = pending['email']
+                user.password = pending['password_hash']
+            else:
+                if User.objects.filter(username__iexact=pending['username']).exists() or User.objects.filter(email__iexact=pending['email']).exists():
+                    request.session.pop('pending_student_reg', None)
+                    messages.error(request, "This username or email is already registered.")
+                    return redirect('register')
+                user = User(
+                    username=pending['username'],
+                    email=pending['email'],
+                    password=pending['password_hash'],
+                )
+
+            user.is_active = False
+            user.save()
+            request.session.pop('pending_student_reg', None)
+
+            StudentRegistrationRequest.objects.update_or_create(
+                user=user,
+                defaults={
+                    'status': 'PENDING',
+                    'rejection_reason': '',
+                    'reviewed_by': None,
+                    'reviewed_at': None,
+                }
+            )
+            AuditEntry.objects.create(
+                action=f"Student registration requested (OTP verified): {user.username}",
+                performed_by=None,
+                details=f"Email verified: {user.email}. Awaiting HeadOffice Admin approval.",
+            )
+            messages.success(
+                request,
+                "Email verified! Your Student registration request has been sent to HeadOffice Admin for approval."
+            )
+            return redirect('login')
+
+        pending['attempts'] = pending.get('attempts', 0) + 1
+        if pending['attempts'] >= 5:
+            request.session.pop('pending_student_reg', None)
+            messages.error(request, "Too many incorrect OTP attempts. Registration request was NOT submitted.")
+            return redirect('register')
+
+        request.session['pending_student_reg'] = pending
+        messages.error(request, f"Invalid OTP! Please try again. ({5 - pending['attempts']} attempts left)")
+        return redirect(f"{reverse('register')}?verify=1")
+
+    return redirect(f"{reverse('register')}?verify=1")
 
 
 def admin_register_view(request):
@@ -833,12 +1013,31 @@ def firebase_login_view(request):
         payload = json.loads(request.body.decode('utf-8'))
         id_token = payload.get('id_token', '')
         decoded = verify_firebase_id_token(id_token)
-        user = get_or_create_user_from_firebase(decoded)
+        user, created = get_or_create_user_from_firebase(decoded)
+        if created:
+            StudentRegistrationRequest.objects.create(user=user, status='PENDING')
+            AuditEntry.objects.create(
+                action=f"Student registration requested via Google: {user.username}",
+                performed_by=None,
+                details=f"Email: {user.email}. Awaiting HeadOffice Admin approval.",
+            )
+            return JsonResponse({
+                'success': False,
+                'pending_approval': True,
+                'error': 'Registration request submitted via Google! You can log in once HeadOffice Admin approves your account (you will receive an email).',
+            }, status=403)
         if is_admin(user):
             return JsonResponse({
                 'success': False,
                 'error': 'This email is registered as a HeadOffice (Admin) account. Please log in using Admin username & password.',
             }, status=403)
+        if not user.is_active:
+            req_obj = getattr(user, 'student_request', None)
+            if req_obj and req_obj.status == 'REJECTED':
+                err_msg = f"Your registration request was disapproved by Admin. Reason: {req_obj.rejection_reason or 'No reason provided.'}"
+            else:
+                err_msg = "Your account is pending HeadOffice Admin approval. You can log in once approved."
+            return JsonResponse({'success': False, 'error': err_msg}, status=403)
         login(request, user)
         display_name = user.get_full_name() or user.username
         messages.success(request, f"Welcome, {display_name}!")
@@ -861,10 +1060,114 @@ def admin_dashboard_view(request):
         'total_claims': Claim.objects.count(),
         'total_users': User.objects.count(),
         'pending_claims': Claim.objects.filter(status='PENDING_VERIFICATION').count(),
+        'pending_student_requests': StudentRegistrationRequest.objects.filter(status='PENDING').count(),
         'recent_items': Item.objects.all()[:5],
         'recent_audits': AuditEntry.objects.all()[:10],
     }
     return render(request, 'items/admin/dashboard.html', context)
+
+
+# --- Student Registration Approval (Admin) ---
+
+@user_passes_test(is_admin)
+def student_request_list_view(request):
+    """Admin view listing pending and reviewed student registration requests."""
+    pending_requests = StudentRegistrationRequest.objects.filter(status='PENDING').select_related('user')
+    reviewed_requests = StudentRegistrationRequest.objects.exclude(status='PENDING').select_related('user', 'reviewed_by')[:20]
+    return render(request, 'items/admin/student_request_list.html', {
+        'pending_requests': pending_requests,
+        'reviewed_requests': reviewed_requests,
+    })
+
+
+@user_passes_test(is_admin)
+def student_request_approve_view(request, pk):
+    """Approve a student registration request, activate account, and email the student."""
+    reg_req = get_object_or_404(StudentRegistrationRequest.objects.select_related('user'), pk=pk)
+    if request.method == 'POST':
+        student = reg_req.user
+        student.is_active = True
+        student.save(update_fields=['is_active'])
+
+        reg_req.status = 'APPROVED'
+        reg_req.rejection_reason = ''
+        reg_req.reviewed_by = request.user
+        reg_req.reviewed_at = timezone.now()
+        reg_req.save()
+
+        AuditEntry.objects.create(
+            action=f"Approved student registration: {student.username}",
+            performed_by=request.user,
+            details=f"Activated account for {student.username} ({student.email}).",
+        )
+
+        if student.email:
+            try:
+                send_mail(
+                    subject="[LPU Lost & Found] Your Account is Approved — You Can Now Login!",
+                    message=(
+                        f"Hello {student.username},\n\n"
+                        f"Good news! Your Student account has been approved by HeadOffice Admin.\n"
+                        f"You can now log in to the LPU Lost & Found portal using your username/email and password.\n\n"
+                        f"- LPU Campus Lost & Found Portal"
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[student.email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+
+        messages.success(request, f"Student '{student.username}' approved and notified via email!")
+    return redirect('admin_student_request_list')
+
+
+@user_passes_test(is_admin)
+def student_request_reject_view(request, pk):
+    """Disapprove a student registration request with a reason and email the student."""
+    reg_req = get_object_or_404(StudentRegistrationRequest.objects.select_related('user'), pk=pk)
+    if request.method == 'POST':
+        reason = (request.POST.get('rejection_reason') or '').strip()
+        if not reason:
+            messages.error(request, "Please provide a rejection reason message.")
+            return redirect('admin_student_request_list')
+
+        student = reg_req.user
+        student.is_active = False
+        student.save(update_fields=['is_active'])
+
+        reg_req.status = 'REJECTED'
+        reg_req.rejection_reason = reason
+        reg_req.reviewed_by = request.user
+        reg_req.reviewed_at = timezone.now()
+        reg_req.save()
+
+        AuditEntry.objects.create(
+            action=f"Disapproved student registration: {student.username}",
+            performed_by=request.user,
+            details=f"Rejected {student.username} ({student.email}). Reason: {reason}",
+        )
+
+        if student.email:
+            try:
+                send_mail(
+                    subject="[LPU Lost & Found] Student Registration Request Disapproved",
+                    message=(
+                        f"Hello {student.username},\n\n"
+                        f"Your Student registration request was disapproved by HeadOffice Admin.\n\n"
+                        f"Reason: {reason}\n\n"
+                        f"Please register again with valid details if needed.\n\n"
+                        f"- LPU Campus Lost & Found Portal"
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[student.email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+
+        messages.warning(request, f"Student '{student.username}' disapproved and notified via email.")
+    return redirect('admin_student_request_list')
 
 
 # --- Category CRUD ---

@@ -9,8 +9,7 @@ from django.utils import timezone
 from django.urls import reverse
 
 from .models import (
-    ItemCategory, Location, Item, PrivateDetail,
-    MatchSuggestion, Claim, VerificationChallenge, Handover
+    ItemCategory, Location, Item, PrivateDetail, Claim
 )
 from .matching import find_and_save_matches_for_item, calculate_match_score
 
@@ -262,22 +261,42 @@ class LostAndFoundSecurityAndCoreTests(TestCase):
     @patch('items.views.verify_firebase_id_token')
     def test_firebase_oauth_login_creates_and_logs_in_user(self, mock_verify):
         """
-        Verify Firebase OAuth endpoint verifies token, creates user if new,
-        and logs them into Django session.
+        Verify first-time Google OAuth creates an inactive Student + PENDING request
+        for Admin approval, and logs in once Admin approves.
         """
+        from .models import StudentRegistrationRequest
+
         mock_verify.return_value = {
             'uid': 'firebase_uid_999',
             'email': 'firebase_student@lpu.in',
             'name': 'Firebase Student',
         }
+        # 1. First-time Google sign-in creates pending request & does NOT log in yet
         resp = self.client.post(
             reverse('firebase_login'),
             data=json.dumps({'id_token': 'fake-firebase-jwt'}),
             content_type='application/json',
         )
-        self.assertEqual(resp.status_code, 200)
-        self.assertTrue(resp.json().get('success'))
+        self.assertEqual(resp.status_code, 403)
+        self.assertFalse(resp.json().get('success'))
+        self.assertTrue(resp.json().get('pending_approval'))
         user = User.objects.get(email='firebase_student@lpu.in')
+        self.assertFalse(user.is_active)
+        req = StudentRegistrationRequest.objects.get(user=user)
+        self.assertEqual(req.status, 'PENDING')
+
+        # 2. Admin approves -> student can now log in via Google
+        self.client.force_login(self.security_user)
+        self.client.post(reverse('admin_student_request_approve', args=[req.id]))
+        self.client.logout()
+
+        resp2 = self.client.post(
+            reverse('firebase_login'),
+            data=json.dumps({'id_token': 'fake-firebase-jwt'}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp2.status_code, 200)
+        self.assertTrue(resp2.json().get('success'))
         self.assertEqual(int(self.client.session['_auth_user_id']), user.id)
 
     @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
@@ -321,6 +340,9 @@ class LostAndFoundSecurityAndCoreTests(TestCase):
             'description': 'Found near Block 34',
             'reporter_name': 'Student One',
             'reporter_contact': 'student1@campus.edu',
+            'secret_detail': 'Red keychain inside pocket',
+            'verification_question': 'What keychain is inside?',
+            'expected_answer': 'Red keychain',
             'photo': uploaded,
         })
         self.assertEqual(resp1.status_code, 302)
@@ -369,6 +391,21 @@ class LostAndFoundSecurityAndCoreTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['student1@campus.edu'])
         self.assertIn('/reset/', mail.outbox[0].body)
+
+        # Google OAuth user (unusable password) can also receive password reset link
+        google_u = User.objects.create_user(username='g_reset_user', email='greset@lpu.in')
+        google_u.set_unusable_password()
+        google_u.save()
+        mail.outbox = []
+        resp_google = self.client.post(reverse('password_reset'), {'email': 'greset@lpu.in'})
+        self.assertEqual(resp_google.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['greset@lpu.in'])
+
+        # Unregistered email shows clear error instead of silent redirect
+        resp_missing = self.client.post(reverse('password_reset'), {'email': 'nobody@lpu.in'})
+        self.assertEqual(resp_missing.status_code, 200)
+        self.assertContains(resp_missing, 'No account found with this email address')
 
     def test_login_with_username_and_email(self):
         """
@@ -442,6 +479,16 @@ class LostAndFoundSecurityAndCoreTests(TestCase):
         self.assertFalse(resp.wsgi_request.user.is_authenticated)
         self.assertContains(resp, 'Student account, not a HeadOffice (Admin) account')
 
+        # Student role rejects Admin credentials
+        resp_stu_role_adm = self.client.post(reverse('login'), {
+            'username': self.security_user.email,
+            'password': 'password123',
+            'login_role': 'student',
+        })
+        self.assertEqual(resp_stu_role_adm.status_code, 200)
+        self.assertFalse(resp_stu_role_adm.wsgi_request.user.is_authenticated)
+        self.assertContains(resp_stu_role_adm, 'HeadOffice (Admin) account')
+
         # Admin credentials with login_role='admin' succeed
         resp_admin = self.client.post(reverse('login'), {
             'username': self.security_user.username,
@@ -485,16 +532,35 @@ class LostAndFoundSecurityAndCoreTests(TestCase):
         temp_student = User.objects.create_user(
             username='delete_me_student', password='password123', email='deleteme@campus.edu'
         )
+        temp_item = Item.objects.create(
+            item_type='LOST',
+            title='Temp Lost Watch',
+            description='Lost watch',
+            category=self.category,
+            location=self.location,
+            event_date=timezone.now().date(),
+            reporter_name='Delete Me',
+            reporter_contact='deleteme@campus.edu',
+            reporter_user=temp_student,
+        )
+        temp_claim = Claim.objects.create(
+            item=self.found_item,
+            claimant_name='Delete Me',
+            claimant_contact='deleteme@campus.edu',
+            claimant_user=temp_student,
+        )
         self.client.force_login(temp_student)
 
         # GET confirmation page
         resp_get = self.client.get(reverse('delete_account'))
         self.assertEqual(resp_get.status_code, 200)
 
-        # POST deletes user and logs out
+        # POST deletes user, their items, and their claims
         resp_post = self.client.post(reverse('delete_account'))
         self.assertEqual(resp_post.status_code, 302)
         self.assertFalse(User.objects.filter(username='delete_me_student').exists())
+        self.assertFalse(Item.objects.filter(pk=temp_item.pk).exists())
+        self.assertFalse(Claim.objects.filter(pk=temp_claim.pk).exists())
 
         # Admin is blocked from self-deleting here
         self.client.force_login(self.security_user)
@@ -523,4 +589,266 @@ class LostAndFoundSecurityAndCoreTests(TestCase):
         self.assertFalse(data['success'])
         self.assertIn('HeadOffice (Admin)', data['error'])
         self.assertFalse(resp.wsgi_request.user.is_authenticated)
+
+    def test_report_item_requires_login(self):
+        """
+        Verify unauthenticated users clicking Report (/report/) are redirected to /login/.
+        """
+        resp = self.client.get(reverse('report_item'))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse('login'), resp['Location'])
+
+    def test_report_and_claim_require_email_not_phone(self):
+        """
+        Verify Report and Claim forms reject phone numbers and require a valid email.
+        """
+        self.client.force_login(self.student)
+        resp_report = self.client.post(reverse('report_item'), {
+            'item_type': 'LOST',
+            'title': 'Phone Contact Test',
+            'category': self.category.id,
+            'location': self.location.id,
+            'event_date': timezone.now().date().isoformat(),
+            'description': 'Testing email validation',
+            'reporter_name': 'Student One',
+            'reporter_contact': '9876543210',
+        })
+        self.assertEqual(resp_report.status_code, 200)
+        self.assertContains(resp_report, 'Enter a valid email address')
+
+        resp_claim = self.client.post(reverse('claim_item', args=[self.found_item.id]), {
+            'claimant_name': 'Student One',
+            'claimant_contact': '9876543210',
+            'challenge_response': 'My laptop',
+        })
+        self.assertEqual(resp_claim.status_code, 200)
+        self.assertContains(resp_claim, 'Enter a valid email address')
+
+    def test_found_item_requires_private_verification_details(self):
+        """
+        Verify FOUND items cannot be submitted without secret_detail,
+        verification_question, and expected_answer, while LOST items can.
+        """
+        self.client.force_login(self.student)
+        resp_missing = self.client.post(reverse('report_item'), {
+            'item_type': 'FOUND',
+            'title': 'Found Bottle Without Secret',
+            'category': self.category.id,
+            'location': self.location.id,
+            'event_date': timezone.now().date().isoformat(),
+            'description': 'Found bottle',
+            'reporter_name': 'Student One',
+            'reporter_contact': 'student1@campus.edu',
+        })
+        self.assertEqual(resp_missing.status_code, 200)
+        self.assertContains(resp_missing, 'Private Identifying Detail is required for Found items')
+        self.assertFalse(Item.objects.filter(title='Found Bottle Without Secret').exists())
+
+        resp_lost = self.client.post(reverse('report_item'), {
+            'item_type': 'LOST',
+            'title': 'Lost Bottle No Secret Needed',
+            'category': self.category.id,
+            'location': self.location.id,
+            'event_date': timezone.now().date().isoformat(),
+            'description': 'Lost bottle',
+            'reporter_name': 'Student One',
+            'reporter_contact': 'student1@campus.edu',
+        })
+        self.assertEqual(resp_lost.status_code, 302)
+        self.assertTrue(Item.objects.filter(title='Lost Bottle No Secret Needed').exists())
+
+    def test_claimed_item_marked_claimed_on_board(self):
+        """
+        Verify when a FOUND item is claimed or handed over, the notice board marks it
+        as Claimed and replaces 'View Details & Claim' with 'View Details (Claimed)'.
+        """
+        self.found_item.status = 'CLAIM_PENDING'
+        self.found_item.save()
+        html_pending = self.client.get(reverse('board')).content.decode('utf-8')
+        self.assertIn('Claimed (Pending)', html_pending)
+        self.assertIn('View Details (Claimed)', html_pending)
+
+        self.found_item.status = 'HANDED_OVER'
+        self.found_item.save()
+        html_handed = self.client.get(reverse('board')).content.decode('utf-8')
+        self.assertIn('View Details (Claimed)', html_handed)
+
+    def _register_and_verify_student_otp(self, username, email, password):
+        """Helper: submit /register/ form, assert OTP emailed, and verify OTP in step 2."""
+        resp = self.client.post(reverse('register'), {
+            'username': username,
+            'email': email,
+            'password1': password,
+            'password2': password,
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('?verify=1', resp['Location'])
+        otp = self.client.session['pending_student_reg']['otp']
+        resp_verify = self.client.post(reverse('student_register_verify'), {'otp': otp})
+        self.assertEqual(resp_verify.status_code, 302)
+        return resp_verify
+
+    def test_student_registration_approval_and_rejection_flow(self):
+        """
+        Verify student registration emails a 6-digit OTP first (popup modal),
+        only creates the PENDING request after OTP verification, and stays pending
+        until Admin approves or disapproves with a rejection reason.
+        """
+        from .models import StudentRegistrationRequest
+        mail.outbox = []
+
+        # 1. Student submits /register/ -> OTP emailed, user/request NOT created yet
+        resp = self.client.post(reverse('register'), {
+            'username': 'pending_stu_1',
+            'email': 'pending1@lpu.in',
+            'password1': 'StrongPass123!',
+            'password2': 'StrongPass123!',
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('?verify=1', resp['Location'])
+        self.assertFalse(User.objects.filter(username='pending_stu_1').exists())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['pending1@lpu.in'])
+
+        # Popup page loads with show_otp_modal
+        resp_modal = self.client.get(resp['Location'])
+        self.assertEqual(resp_modal.status_code, 200)
+        self.assertContains(resp_modal, 'Verify Your Email OTP')
+
+        # Wrong OTP must NOT create user or request
+        resp_wrong_otp = self.client.post(reverse('student_register_verify'), {'otp': '000000'})
+        self.assertEqual(resp_wrong_otp.status_code, 302)
+        self.assertFalse(User.objects.filter(username='pending_stu_1').exists())
+
+        # Correct OTP creates inactive user + PENDING request
+        otp1 = self.client.session['pending_student_reg']['otp']
+        resp_ok_otp = self.client.post(reverse('student_register_verify'), {'otp': otp1})
+        self.assertEqual(resp_ok_otp.status_code, 302)
+        stu1 = User.objects.get(username='pending_stu_1')
+        self.assertFalse(stu1.is_active)
+        req1 = StudentRegistrationRequest.objects.get(user=stu1)
+        self.assertEqual(req1.status, 'PENDING')
+
+        # Cannot log in while pending
+        resp_login_pending = self.client.post(reverse('login'), {
+            'username': 'pending_stu_1',
+            'password': 'StrongPass123!',
+        })
+        self.assertEqual(resp_login_pending.status_code, 200)
+        self.assertFalse(resp_login_pending.wsgi_request.user.is_authenticated)
+        self.assertContains(resp_login_pending, 'pending HeadOffice Admin approval')
+
+        # 2. Admin approves -> active + email sent + student can now log in
+        mail.outbox = []
+        self.client.force_login(self.security_user)
+        resp_list = self.client.get(reverse('admin_student_request_list'))
+        self.assertEqual(resp_list.status_code, 200)
+        self.assertContains(resp_list, 'pending_stu_1')
+
+        resp_approve = self.client.post(reverse('admin_student_request_approve', args=[req1.id]))
+        self.assertEqual(resp_approve.status_code, 302)
+        stu1.refresh_from_db()
+        req1.refresh_from_db()
+        self.assertTrue(stu1.is_active)
+        self.assertEqual(req1.status, 'APPROVED')
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['pending1@lpu.in'])
+        self.assertIn('Approved', mail.outbox[0].subject)
+
+        self.client.logout()
+        resp_login_ok = self.client.post(reverse('login'), {
+            'username': 'pending1@lpu.in',
+            'password': 'StrongPass123!',
+        })
+        self.assertEqual(resp_login_ok.status_code, 302)
+        self.assertTrue(resp_login_ok.wsgi_request.user.is_authenticated)
+
+        # 3. Second student -> Admin disapproves with reason -> email sent + login shows reason
+        self.client.logout()
+        self._register_and_verify_student_otp('pending_stu_2', 'pending2@lpu.in', 'StrongPass123!')
+        stu2 = User.objects.get(username='pending_stu_2')
+        req2 = StudentRegistrationRequest.objects.get(user=stu2)
+
+        mail.outbox = []
+        self.client.force_login(self.security_user)
+        resp_reject = self.client.post(reverse('admin_student_request_reject', args=[req2.id]), {
+            'rejection_reason': 'Invalid campus email ID',
+        })
+        self.assertEqual(resp_reject.status_code, 302)
+        stu2.refresh_from_db()
+        req2.refresh_from_db()
+        self.assertFalse(stu2.is_active)
+        self.assertEqual(req2.status, 'REJECTED')
+        self.assertEqual(req2.rejection_reason, 'Invalid campus email ID')
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('Invalid campus email ID', mail.outbox[0].body)
+
+        self.client.logout()
+        resp_login_rej = self.client.post(reverse('login'), {
+            'username': 'pending_stu_2',
+            'password': 'StrongPass123!',
+        })
+        self.assertEqual(resp_login_rej.status_code, 200)
+        self.assertContains(resp_login_rej, 'Invalid campus email ID')
+
+        # 4. While PENDING, student CANNOT submit another request with same email or username
+        self._register_and_verify_student_otp('pending_stu_wait', 'pendingwait@lpu.in', 'StrongPass123!')
+        resp_retry_while_pending = self.client.post(reverse('register'), {
+            'username': 'pending_stu_wait',
+            'email': 'pendingwait@lpu.in',
+            'password1': 'StrongPass123!',
+            'password2': 'StrongPass123!',
+        })
+        self.assertEqual(resp_retry_while_pending.status_code, 200)
+        self.assertContains(resp_retry_while_pending, 'already pending Admin approval')
+
+        # 5. Disapproved student (pending_stu_2) CAN re-apply with same email/username -> OTP verify -> PENDING again
+        self._register_and_verify_student_otp('pending_stu_2', 'pending2@lpu.in', 'NewStrongPass123!')
+        req2.refresh_from_db()
+        self.assertEqual(req2.status, 'PENDING')
+        self.assertEqual(req2.rejection_reason, '')
+
+    @patch('items.views.verify_firebase_id_token')
+    def test_firebase_google_login_reuses_existing_student_account_by_email(self, mock_verify):
+        """
+        Verify Google OAuth logs into the exact same User account if the email
+        already exists (no duplicate account created), and blocks inactive/pending accounts.
+        """
+        from .models import StudentRegistrationRequest
+
+        # 1. Existing active student logs in with Google using same email (case-insensitive)
+        mock_verify.return_value = {
+            'uid': 'stu-uid-1',
+            'email': self.student.email.upper(),
+            'name': 'Student One',
+        }
+        resp = self.client.post(
+            reverse('firebase_login'),
+            data=json.dumps({'id_token': 'fake-stu-token'}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['success'])
+        self.assertEqual(resp.wsgi_request.user.id, self.student.id)
+        self.assertEqual(User.objects.filter(email__iexact=self.student.email).count(), 1)
+
+        # 2. Pending (inactive) student cannot bypass approval via Google login
+        self.client.logout()
+        pending_user = User.objects.create_user(
+            username='pending_google_stu', email='pendinggoogle@lpu.in', password='pw', is_active=False
+        )
+        StudentRegistrationRequest.objects.create(user=pending_user, status='PENDING')
+        mock_verify.return_value = {
+            'uid': 'pending-uid-2',
+            'email': 'pendinggoogle@lpu.in',
+            'name': 'Pending Google',
+        }
+        resp_pending = self.client.post(
+            reverse('firebase_login'),
+            data=json.dumps({'id_token': 'fake-pending-token'}),
+            content_type='application/json',
+        )
+        self.assertEqual(resp_pending.status_code, 403)
+        self.assertFalse(resp_pending.json()['success'])
+        self.assertIn('pending HeadOffice Admin approval', resp_pending.json()['error'])
 

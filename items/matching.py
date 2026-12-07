@@ -1,5 +1,4 @@
 import re
-from datetime import timedelta
 from .models import Item, MatchSuggestion
 from .notifications import send_match_notification_to_lost_reporter
 

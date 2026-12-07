@@ -94,6 +94,26 @@
             </div>
         </div>
     </div>
+    <div class="col-md-12">
+        <div class="card shadow-sm border-0 lpu-card">
+            <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-person-check-fill me-2"></i> Student Registration Requests</span>
+                {% if pending_student_requests > 0 %}
+                    <span class="badge bg-danger">{{ pending_student_requests }} Pending</span>
+                {% else %}
+                    <span class="badge bg-success">All Caught Up</span>
+                {% endif %}
+            </div>
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <p class="text-muted small mb-0">
+                    Review newly registered Student accounts, verify their details, and Approve or Disapprove with a reason.
+                </p>
+                <a href="{% url 'admin_student_request_list' %}" class="btn btn-lpu-orange btn-sm fw-semibold">
+                    <i class="bi bi-people-fill me-1"></i> Review Student Requests ({{ pending_student_requests }})
+                </a>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Recently Reported Items -->

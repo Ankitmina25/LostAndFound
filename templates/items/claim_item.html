@@ -32,8 +32,11 @@
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Contact Phone or College Email <span class="text-danger">*</span></label>
+                        <label class="form-label fw-bold">Contact Email <span class="text-danger">*</span></label>
                         {{ form.claimant_contact }}
+                        {% if form.claimant_contact.errors %}
+                            <div class="text-danger small mt-1">{{ form.claimant_contact.errors|striptags }}</div>
+                        {% endif %}
                     </div>
 
                     <div class="card bg-light border p-3 mb-4">

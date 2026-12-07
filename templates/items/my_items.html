@@ -45,7 +45,15 @@
                                         <p class="small text-muted mb-1">{{ item.description|truncatewords:12 }}</p>
                                         <div class="d-flex justify-content-between align-items-center small text-secondary">
                                             <span><i class="bi bi-calendar3"></i> {{ item.event_date }}</span>
-                                            <span class="badge bg-light text-dark border">{{ item.get_status_display }}</span>
+                                            {% if item.status == 'HANDED_OVER' %}
+                                                <span class="badge bg-success text-white">Claimed &amp; Handed Over</span>
+                                            {% elif item.status == 'CLAIM_APPROVED' %}
+                                                <span class="badge bg-info text-dark">Claimed (Approved)</span>
+                                            {% elif item.status == 'CLAIM_PENDING' %}
+                                                <span class="badge bg-warning text-dark">Claimed (Pending)</span>
+                                            {% else %}
+                                                <span class="badge bg-light text-dark border">{{ item.get_status_display }}</span>
+                                            {% endif %}
                                         </div>
                                     </div>
                                 </div>

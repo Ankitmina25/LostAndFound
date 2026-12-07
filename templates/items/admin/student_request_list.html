@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+
+{% block title %}Student Registration Requests - Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="bi bi-person-check-fill text-warning me-2"></i> Student Registration Requests
+        </h3>
+        <p class="text-muted small mb-0">Verify new Student details before approving their login access.</p>
+    </div>
+    <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i> Back to Admin Dashboard
+    </a>
+</div>
+
+<!-- Pending Requests -->
+<div class="card shadow-sm border-0 lpu-card mb-4">
+    <div class="lpu-card-header-orange d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-hourglass-split me-2"></i> Pending Approval Requests</span>
+        <span class="badge bg-danger">{{ pending_requests|length }} Pending</span>
+    </div>
+    <div class="card-body p-0">
+        {% if pending_requests %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Requested On</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for req in pending_requests %}
+                    <tr>
+                        <td class="text-muted fw-semibold">#{{ req.id }}</td>
+                        <td class="fw-bold">{{ req.user.username }}</td>
+                        <td>{{ req.user.email }}</td>
+                        <td><small class="text-muted">{{ req.created_at|date:"M d, Y H:i" }}</small></td>
+                        <td><span class="badge bg-warning text-dark">Pending</span></td>
+                        <td class="text-end">
+                            <form method="POST" action="{% url 'admin_student_request_approve' req.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                                    <i class="bi bi-check-circle-fill me-1"></i> Approve
+                                </button>
+                            </form>
+                            <button type="button"
+                                    class="btn btn-danger btn-sm fw-semibold ms-1"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#rejectModal"
+                                    data-req-id="{{ req.id }}"
+                                    data-username="{{ req.user.username }}"
+                                    data-email="{{ req.user.email }}"
+                                    data-reject-url="{% url 'admin_student_request_reject' req.id %}">
+                                <i class="bi bi-x-circle-fill me-1"></i> Disapprove
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-4 text-center text-muted">
+            <i class="bi bi-check2-all fs-2 text-success d-block mb-2"></i>
+            No pending student registration requests right now.
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Reviewed Requests History -->
+<div class="card shadow-sm border-0 lpu-card">
+    <div class="lpu-card-header-orange">
+        <i class="bi bi-clock-history me-2"></i> Recent Reviewed Requests
+    </div>
+    <div class="card-body p-0">
+        {% if reviewed_requests %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th>Rejection Reason</th>
+                        <th>Reviewed By</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for req in reviewed_requests %}
+                    <tr>
+                        <td class="fw-semibold">{{ req.user.username }}</td>
+                        <td>{{ req.user.email }}</td>
+                        <td>
+                            {% if req.status == 'APPROVED' %}
+                                <span class="badge bg-success">Approved</span>
+                            {% else %}
+                                <span class="badge bg-danger">Disapproved</span>
+                            {% endif %}
+                        </td>
+                        <td><small class="text-muted">{{ req.rejection_reason|default:"-" }}</small></td>
+                        <td><small class="text-muted">{{ req.reviewed_by.username|default:"-" }}</small></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-4 text-center text-muted small">No reviewed requests yet.</div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Disapprove / Rejection Reason Modal Popup -->
+<div class="modal fade" id="rejectModal" tabindex="-1" aria-labelledby="rejectModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold" id="rejectModalLabel">
+                    <i class="bi bi-x-octagon-fill me-2"></i> Disapprove Student Request
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" id="rejectForm" action="">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <p class="small mb-2">
+                        Disapproving account for <strong id="rejectStudentName"></strong> (<span id="rejectStudentEmail"></span>).
+                    </p>
+                    <label for="rejectionReasonInput" class="form-label fw-bold">
+                        Rejection Reason Message <span class="text-danger">*</span>
+                    </label>
+                    <textarea class="form-control" id="rejectionReasonInput" name="rejection_reason" rows="3"
+                              placeholder="Type the reason why this student registration is disapproved..." required></textarea>
+                    <div class="form-text">This message will be emailed directly to the student.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm fw-bold">
+                        <i class="bi bi-send-fill me-1"></i> Disapprove &amp; Send Email
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    const rejectModal = document.getElementById('rejectModal');
+    if (rejectModal) {
+        rejectModal.addEventListener('show.bs.modal', function (event) {
+            const button = event.relatedTarget;
+            document.getElementById('rejectForm').action = button.getAttribute('data-reject-url');
+            document.getElementById('rejectStudentName').textContent = button.getAttribute('data-username');
+            document.getElementById('rejectStudentEmail').textContent = button.getAttribute('data-email');
+            document.getElementById('rejectionReasonInput').value = '';
+        });
+    }
+</script>
+{% endblock %}

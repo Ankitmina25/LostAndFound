@@ -2,7 +2,8 @@ from django.contrib import admin
 from .models import (
     ItemCategory, Location, Item, PrivateDetail,
     MatchSuggestion, Claim, VerificationChallenge,
-    CustodyRecord, Handover, DisposalRecord, AuditEntry
+    CustodyRecord, Handover, DisposalRecord, AuditEntry,
+    StudentRegistrationRequest
 )
 
 
@@ -80,3 +81,10 @@ class AuditEntryAdmin(admin.ModelAdmin):
     list_display = ('timestamp', 'action', 'performed_by')
     search_fields = ('action', 'details')
     readonly_fields = ('timestamp', 'action', 'performed_by', 'details')
+
+
+@admin.register(StudentRegistrationRequest)
+class StudentRegistrationRequestAdmin(admin.ModelAdmin):
+    list_display = ('id', 'user', 'status', 'reviewed_by', 'created_at')
+    list_filter = ('status',)
+    search_fields = ('user__username', 'user__email', 'rejection_reason')
